@@ -20,13 +20,19 @@ import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import { generateId } from '@lib/id.js';
 import * as mc from '@minecraft/server';
 
-import { compressedWordPool } from './wordPool.js';
+import { getWordPool } from './wordPool.js';
 
 const solutionLimit = 500;
 
+/**
+ * Returns true if the given word is a valid Wordle guess (present in the word pool for its length).
+ *
+ * @param word The word to validate.
+ * @returns True if the word is a valid guess, false otherwise.
+ */
 export function isValidWord(word: string): boolean {
   const len = word.length;
-  const pool = compressedWordPool[len];
+  const pool = getWordPool(len);
   if (!isNonEmptyString(pool)) {
     return false;
   }
@@ -35,8 +41,14 @@ export function isValidWord(word: string): boolean {
   return idx !== -1 && idx % len === 0;
 }
 
+/**
+ * Selects a random solution word from the first {@link solutionLimit} entries in the word pool.
+ *
+ * @param length The word length to pick a solution for.
+ * @returns A randomly selected solution word, or undefined if no pool exists for that length.
+ */
 export function getRandomSolution(length: number): string | undefined {
-  const pool = compressedWordPool[length];
+  const pool = getWordPool(length);
   if (!isNonEmptyString(pool)) {
     return undefined;
   }

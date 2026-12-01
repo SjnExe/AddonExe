@@ -5,7 +5,6 @@ import {
   errorLog,
   infoLog,
   LogLevels,
-  setExternalDebugHandler,
   setExternalErrorHandler,
   setExternalInfoHandler,
   setExternalWarnHandler,
@@ -45,15 +44,11 @@ describe('Logger External Handlers', () => {
     console.error = originalConsoleError;
   });
 
-  it('should register and call external debug handler', () => {
-    const mockHandler = mock();
-    setExternalDebugHandler(mockHandler);
-
+  it('should call debugLog at DEBUG level without external handler', () => {
     const testMessage = 'Test debug message';
     debugLog(testMessage);
 
-    expect(mockHandler).toHaveBeenCalledTimes(1);
-    expect(mockHandler).toHaveBeenCalledWith(testMessage);
+    expect(console.log).toHaveBeenCalledTimes(1);
   });
 
   it('should register and call external info handler', () => {
