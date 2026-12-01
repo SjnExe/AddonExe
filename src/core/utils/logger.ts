@@ -14,8 +14,6 @@ let currentLogLevel: number = LogLevels.INFO;
 
 // External error handler
 let externalErrorHandler: ((error: unknown, context?: string) => void) | undefined;
-// External debug handler
-let externalDebugHandler: ((message: string) => void) | undefined;
 // External info/warn handlers
 let externalInfoHandler: ((message: string) => void) | undefined;
 let externalWarnHandler: ((message: string) => void) | undefined;
@@ -25,12 +23,11 @@ export function setExternalErrorHandler(handler: (error: unknown, context?: stri
   externalErrorHandler = handler;
 }
 
-/** Register an external debug handler. */
-export function setExternalDebugHandler(handler: (message: string) => void): void {
-  externalDebugHandler = handler;
-}
-
-/** Register an external info handler. */
+/**
+ * Registers an external info handler for capturing informational log messages.
+ *
+ * @param handler Callback invoked with each informational message string.
+ */
 export function setExternalInfoHandler(handler: (message: string) => void): void {
   externalInfoHandler = handler;
 }
@@ -121,9 +118,6 @@ function internalLog(method: ConsoleMethod, message: string): void {
  * @param {string} message The message to log.
  */
 export function debugLog(message: string): void {
-  if (externalDebugHandler) {
-    externalDebugHandler(message);
-  }
   if (currentLogLevel >= LogLevels.DEBUG) {
     internalLog('log', `[DEBUG] ${message}`);
   }
