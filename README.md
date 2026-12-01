@@ -28,7 +28,7 @@
   - Ban/Offline-Ban (`/ban`, `/oban`), Mute (`/mute`), Kick (`/xkick`), Warn (`/warn`), Hard Freeze (`/freeze`), Staff Vanish (`/vanish`), and Staff Inventory Swap (`/sinv`).
   - Inspect inventories & armor (`/invsee`), inspect Ender Chests (`/ecsee`), clone inventories (`/copyinv`), clear inventories (`/xclear`), and wipe Ender Chests (`/ecwipe`).
   - Filterable in-game **Punishment, Anti-Cheat Flag & Chat Logs** (`/logs`, `/chatlog`) and player reporting (`/report`).
-  - **Anti-Cheat & X-Ray Detection:** Movement speed/fly checks, illegal item & over-enchanted gear checks, monitored X-Ray ore alerts (`/xraynotify`), and hidden world seed protection.
+  - **Anti-Cheat & X-Ray Detection:** Movement/fly, combat reach/CPS/wall-hit, mining/scaffold, NoSlow, BadPackets, illegal item & over-enchanted gear checks, monitored X-Ray ore alerts (`/xraynotify`), and hidden world seed protection.
 - 🌍 **Teleportation & World Protection:**
   - Player Homes (`/home`, `/sethome`), Server Warps (`/warp`), TPA/TPAHere (`/tpa`), Random Teleport (`/rtp`), and Back on death/teleport (`/back`).
   - Radius-based **Spawn Protection**, custom 3D **World Protection Zones**, **World Border** (`/worldborder`), **Dimension Locks** (`/netherlock`, `/endlock`), and **Floating Text Holograms** (`/floatingtext`).

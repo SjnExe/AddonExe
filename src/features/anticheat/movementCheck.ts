@@ -1,6 +1,7 @@
 import type { AnticheatConfig } from '@core/config/configurations.js';
 import * as configLoader from '@core/config/configurations.js';
 import { getAllPlayersFromCache } from '@core/data/playerCache.js';
+import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { errorLog } from '@core/utils/logger.js';
 import { kickPlayer } from '@core/utils/player.js';
 import { clearTrackedInterval, setTrackedInterval, setTrackedJob } from '@core/utils/timerManager.js';
@@ -29,9 +30,13 @@ import {
 interface PlayerMovementState {
   violationLevel: number; // Token bucket
   airTicks: number;
+  invalidSprintTicks?: number;
   wasRiding?: boolean;
   lastDamageTimestamp?: number;
   lastIceTimestamp?: number;
+  lastLocation?: mc.Vector3;
+  lastLocationTimestamp?: number;
+  lastDimensionId?: string;
   lastSafeLocation?: mc.Vector3;
   lastSafeDimensionId?: string;
 }
@@ -101,7 +106,7 @@ const iceBlocks = new Set<string>([
   MinecraftBlockTypes.FrostedIce,
 ]);
 
-const bounceBlocks = new Set<string>([MinecraftBlockTypes.Slime]);
+const bounceBlocks = new Set<string>([MinecraftBlockTypes.Slime, MinecraftBlockTypes.Bed]);
 
 /** Starts the periodic movement inspection loop. */
 export function startMovementCheckLoop(): void {
@@ -155,7 +160,7 @@ export function* checkPlayersGenerator(config: AnticheatConfig) {
             checkMovement(player, config.movementCheck);
           }
           if (config.antiNetherRoof.enabled === true) {
-            checkNetherRoof(player, config.antiNetherRoof);
+            checkNetherRoof(player, config.antiNetherRoof, config.adminBypass !== false);
           }
         } catch (error) {
           errorLog('Anticheat Player Check Error', error);
@@ -176,6 +181,7 @@ interface MovementCheckConfig {
   maxSpeedElytra: number;
   flightDetection?: boolean;
   invalidSprint?: boolean;
+  checkPositionSpeed?: boolean;
   iceFrictionGraceMs?: number;
   slimeBounceGraceMs?: number;
 }
@@ -184,24 +190,7 @@ function isSupportedBlock(block: mc.Block | undefined): boolean {
   if (!isDefined(block)) {
     return true;
   }
-  if (!block.isAir || block.isLiquid) {
-    return true;
-  }
-  const typeId = block.typeId;
-  return (
-    typeId.includes('slab') ||
-    typeId.includes('stairs') ||
-    typeId.includes('wall') ||
-    typeId.includes('fence') ||
-    typeId.includes('carpet') ||
-    typeId.includes('scaffolding') ||
-    typeId.includes('ladder') ||
-    typeId.includes('vine') ||
-    typeId.includes('web') ||
-    typeId.includes('powder_snow') ||
-    typeId.includes('sweet_berry_bush') ||
-    typeId.includes('bubble_column')
-  );
+  return !block.isAir || block.isLiquid;
 }
 
 /**
@@ -236,8 +225,27 @@ function checkMovement(player: mc.Player, config: MovementCheckConfig) {
     movementStates.set(player.id, state);
   }
 
-  // 1. InvalidSprint Check: impossible sprint states (Blindness, Sneaking)
-  if (config.invalidSprint !== false && player.isSprinting) {
+  // 1. Mount Exemption: players riding horses, minecarts, boats inherit mount velocity
+  const isRiding = isDefined(player.getComponent(EntityComponentTypes.Riding));
+  if (isRiding) {
+    state.wasRiding = true;
+    state.violationLevel = Math.max(0, state.violationLevel - 5);
+    state.airTicks = 0;
+    state.invalidSprintTicks = 0;
+    state.lastLocation = undefined;
+    state.lastLocationTimestamp = undefined;
+    return;
+  }
+  if (state.wasRiding) {
+    state.wasRiding = false;
+    state.lastLocation = undefined;
+    state.lastLocationTimestamp = undefined;
+    recordPlayerVehicleGrace(player.id, 2000);
+    return;
+  }
+
+  // 2. InvalidSprint Check: impossible sprint states (Blindness, Sneaking while not swimming/gliding)
+  if (config.invalidSprint !== false && player.isSprinting && !player.isSwimming && !player.isGliding) {
     const hasBlindness =
       typeof player.getEffect === 'function' && isDefined(player.getEffect(MinecraftEffectTypes.Blindness));
     if (hasBlindness) {
@@ -247,37 +255,58 @@ function checkMovement(player: mc.Player, config: MovementCheckConfig) {
     }
   }
 
-  // 2. Mount Exemption: players riding horses, minecarts, boats inherit mount velocity
-  const isRiding = isDefined(player.getComponent(EntityComponentTypes.Riding));
-  if (isRiding) {
-    state.wasRiding = true;
-    state.violationLevel = Math.max(0, state.violationLevel - 5);
-    state.airTicks = 0;
-    return;
-  }
-  if (state.wasRiding) {
-    state.wasRiding = false;
-    recordPlayerVehicleGrace(player.id, 2000);
-    return;
-  }
-
   // 3. Centralized Grace Exemption (teleport, respawn, knockback, vehicle dismount)
   if (hasGrace(player.id, ['teleport', 'respawn', 'dimension_change', 'join'])) {
     state.lastSafeLocation = undefined;
     state.lastSafeDimensionId = undefined;
+    state.lastLocation = undefined;
+    state.lastLocationTimestamp = undefined;
   }
   const isGraceActive = hasGrace(player.id, movementGraceReasons);
   const isUnderKnockback =
     isGraceActive || (isDefined(state.lastDamageTimestamp) && Date.now() - state.lastDamageTimestamp < 2500);
 
-  // Use native velocity API for robust speed check
+  // Use native velocity API + position delta for robust speed check (catches Blink/Timer/TeleportSpeed)
   const velocity = typeof player.getVelocity === 'function' ? player.getVelocity() : undefined;
   if (!isDefined(velocity)) {
     return;
   }
 
+  const now = Date.now();
+  let posHSpeed = 0;
+  if (player.isGliding) {
+    state.lastLocation = undefined;
+    state.lastLocationTimestamp = undefined;
+  } else {
+    if (
+      config.checkPositionSpeed !== false &&
+      !isUnderKnockback &&
+      !hasGrace(player.id, 'riptide') &&
+      isDefined(state.lastLocation) &&
+      isDefined(state.lastLocationTimestamp) &&
+      state.lastDimensionId === player.dimension.id
+    ) {
+      const elapsedMs = now - state.lastLocationTimestamp;
+      if (elapsedMs >= 100 && elapsedMs <= 1000) {
+        const dx = player.location.x - state.lastLocation.x;
+        const dz = player.location.z - state.lastLocation.z;
+        posHSpeed = Math.hypot(dx, dz) / (elapsedMs / 1000);
+      }
+    }
+    if (isDefined(state.lastLocation)) {
+      state.lastLocation.x = player.location.x;
+      state.lastLocation.y = player.location.y;
+      state.lastLocation.z = player.location.z;
+    } else {
+      state.lastLocation = { x: player.location.x, y: player.location.y, z: player.location.z };
+    }
+    state.lastLocationTimestamp = now;
+    state.lastDimensionId = player.dimension.id;
+  }
+
   // Strictly check HORIZONTAL speed to avoid flagging falling players
-  const hSpeed = Math.hypot(velocity.x, velocity.z) * 20;
+  const velocityHSpeed = Math.hypot(velocity.x, velocity.z) * 20;
+  const hSpeed = Math.max(velocityHSpeed, posHSpeed);
 
   // Determine context-based limit
   let limit = config.maxSpeed;
@@ -292,7 +321,6 @@ function checkMovement(player: mc.Player, config: MovementCheckConfig) {
       limit = Math.max(limit, 145);
     }
   } else {
-    const now = Date.now();
     const iceGraceMs = config.iceFrictionGraceMs ?? 1500;
     const isIceGraceActive = isDefined(state.lastIceTimestamp) && now - state.lastIceTimestamp < iceGraceMs;
 
@@ -436,11 +464,19 @@ function checkMovement(player: mc.Player, config: MovementCheckConfig) {
           const offsetX = fracX < 0.3 ? -1 : fracX > 0.7 ? 1 : 0;
           const offsetZ = fracZ < 0.3 ? -1 : fracZ > 0.7 ? 1 : 0;
 
-          if (offsetX !== 0 || offsetZ !== 0) {
-            const bEdge = dim.getBlock({ x: blockX + offsetX, y: blockY - 1, z: blockZ + offsetZ });
-            if (isSupportedBlock(bEdge)) {
-              nearGroundOrLiquid = true;
-            }
+          if (offsetX !== 0 && isSupportedBlock(dim.getBlock({ x: blockX + offsetX, y: blockY - 1, z: blockZ }))) {
+            nearGroundOrLiquid = true;
+          } else if (
+            offsetZ !== 0 &&
+            isSupportedBlock(dim.getBlock({ x: blockX, y: blockY - 1, z: blockZ + offsetZ }))
+          ) {
+            nearGroundOrLiquid = true;
+          } else if (
+            offsetX !== 0 &&
+            offsetZ !== 0 &&
+            isSupportedBlock(dim.getBlock({ x: blockX + offsetX, y: blockY - 1, z: blockZ + offsetZ }))
+          ) {
+            nearGroundOrLiquid = true;
           }
         }
       } catch {
@@ -511,7 +547,7 @@ function checkMovement(player: mc.Player, config: MovementCheckConfig) {
   }
 }
 
-function checkNetherRoof(player: mc.Player, config: { maxHeight: number }) {
+function checkNetherRoof(player: mc.Player, config: { maxHeight: number }, adminBypass: boolean = true) {
   if (!player.dimension || !player.location) {
     return;
   }
@@ -523,6 +559,15 @@ function checkNetherRoof(player: mc.Player, config: { maxHeight: number }) {
     (player.getGameMode() === mc.GameMode.Spectator || player.getGameMode() === mc.GameMode.Creative)
   ) {
     return;
+  }
+  if (adminBypass) {
+    try {
+      if (hasPermission(player, 'anticheat.bypass') || hasPermission(player, 'group.admin')) {
+        return;
+      }
+    } catch {
+      // Ignore permission lookup errors
+    }
   }
 
   if (player.location.y > config.maxHeight) {

@@ -12,6 +12,7 @@ import '@features/anticheat/combatCheck.js';
 import '@features/anticheat/miningCheck.js';
 import '@features/anticheat/scaffoldCheck.js';
 import '@features/anticheat/noSlowCheck.js';
+import '@features/anticheat/badPacketsCheck.js';
 
 export * from '@features/anticheat/core/check.js';
 export * from '@features/anticheat/core/checkRegistry.js';
