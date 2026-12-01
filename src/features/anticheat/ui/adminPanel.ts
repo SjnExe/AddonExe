@@ -6,7 +6,7 @@ import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 
 type ViolationCheckKey =
-  'itemCheck' | 'movementCheck' | 'combatCheck' | 'miningCheck' | 'scaffoldCheck' | 'noSlowCheck';
+  'itemCheck' | 'movementCheck' | 'combatCheck' | 'miningCheck' | 'scaffoldCheck' | 'noSlowCheck' | 'badPacketsCheck';
 
 /**
  * Displays the unified Anti-Cheat Center with check settings, X-Ray configuration, and violation threshold editors.
@@ -88,6 +88,13 @@ export async function showAnticheatAdvancedPanel(
       async () => {
         await showViolationsListPanel(player, 'noSlowCheck', returnTo);
       },
+    )
+    .button(
+      `§l§fBadPackets Rules (${config.badPacketsCheck?.violations?.length ?? 0})\n§r§7Protocol & state anomalies`,
+      'textures/items/comparator',
+      async () => {
+        await showViolationsListPanel(player, 'badPacketsCheck', returnTo);
+      },
     );
 
   form.addBackButton(async () => {
@@ -116,6 +123,7 @@ async function showViolationsListPanel(
     miningCheck: 'Mining Check Violations',
     scaffoldCheck: 'Scaffold Check Violations',
     noSlowCheck: 'NoSlow Check Violations',
+    badPacketsCheck: 'BadPackets Check Violations',
   };
 
   const form = new ActionFormBuilder()

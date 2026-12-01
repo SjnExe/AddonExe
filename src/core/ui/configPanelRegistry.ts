@@ -1392,6 +1392,11 @@ export const configPanelSchema: ConfigCategory[] = [
       toggle('movementCheck.flightDetection', 'Enable Flight Detection', 'Detects unauthorized flight.'),
       toggle('movementCheck.invalidSprint', 'Invalid Sprint Detection', 'Flags sprinting while sneaking or blinded.'),
       toggle(
+        'movementCheck.checkPositionSpeed',
+        'Check Position Speed (Blink/Timer)',
+        'Verifies horizontal position displacement between checks.',
+      ),
+      toggle(
         'combatCheck.enabled',
         'Combat Check Enabled',
         'Detects AutoClicker, Reach, and KillAura angle violations.',
@@ -1407,6 +1412,11 @@ export const configPanelSchema: ConfigCategory[] = [
       toggle('combatCheck.checkReach', 'Check Combat Reach', 'Flags melee hits outside normal reach.'),
       textField('combatCheck.maxReach', 'Max Combat Reach (blocks)', 'Maximum melee reach distance.'),
       toggle('combatCheck.checkAngle', 'Check KillAura Angle', 'Flags melee hits aimed clearly behind the attacker.'),
+      toggle(
+        'combatCheck.checkLineOfSight',
+        'Check Line of Sight (Wall-Hit)',
+        'Flags melee hits through solid opaque blocks.',
+      ),
       textField('combatCheck.maxReachLargeMobs', 'Max Reach Large Mobs', 'Maximum reach distance for large boss mobs.'),
       toggle('miningCheck.enabled', 'Mining Check Enabled', 'Detects Nuker, FastBreak, and impossible break reach.'),
       toggle('miningCheck.notifyStaff', 'Mining Check Alerts', 'Notify staff on mining violations.'),
@@ -1435,6 +1445,11 @@ export const configPanelSchema: ConfigCategory[] = [
         'Check Impossible Angle',
         'Flags block placements aimed away from the target block.',
       ),
+      toggle(
+        'scaffoldCheck.checkAirPlace',
+        'Check AirPlace',
+        'Flags block placements with no adjacent solid supporting block.',
+      ),
       toggle('noSlowCheck.enabled', 'NoSlow Check Enabled', 'Detects full-speed movement while eating or shielding.'),
       toggle('noSlowCheck.notifyStaff', 'NoSlow Check Alerts', 'Notify staff on NoSlow violations.'),
       textField(
@@ -1447,6 +1462,25 @@ export const configPanelSchema: ConfigCategory[] = [
         'Max Speed While Using Item',
         'Max horizontal speed (bps) while using an item.',
       ),
+      toggle(
+        'badPacketsCheck.enabled',
+        'BadPackets Check Enabled',
+        'Detects self-hits, out-of-bounds pitch, dead actions, and invalid slots.',
+      ),
+      toggle('badPacketsCheck.notifyStaff', 'BadPackets Check Alerts', 'Notify staff on BadPackets violations.'),
+      textField(
+        'badPacketsCheck.flagDecaySeconds',
+        'BadPackets Flag Decay (s)',
+        'Seconds before BadPackets violation flags decay.',
+      ),
+      toggle('badPacketsCheck.checkSelfAttack', 'Check Self-Attack', 'Flags entities attacking themselves.'),
+      toggle(
+        'badPacketsCheck.checkInvalidRotation',
+        'Check Invalid Rotation',
+        'Flags impossible pitch angles outside [-90, 90].',
+      ),
+      toggle('badPacketsCheck.checkDeadAction', 'Check Dead Actions', 'Flags combat or block actions while dead.'),
+      toggle('badPacketsCheck.checkInvalidSlot', 'Check Invalid Slot', 'Flags out-of-range hotbar slot indices.'),
       toggle(
         'antiNetherRoof.enabled',
         'Prevent Nether Roof',

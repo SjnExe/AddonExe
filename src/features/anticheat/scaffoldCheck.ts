@@ -5,11 +5,13 @@ import { checkRegistry } from '@features/anticheat/core/checkRegistry.js';
 import { flag } from '@features/anticheat/flagManager.js';
 import { isDefined } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
+import { MinecraftBlockTypes } from '@minecraft/vanilla-data';
 
 interface PlayerScaffoldState {
   lastTick: number;
   placesInTick: number;
   angleVl: number;
+  airPlaceVl: number;
 }
 
 const scaffoldStates = new Map<string, PlayerScaffoldState>();
@@ -57,7 +59,7 @@ export function handlePlayerPlaceBlock(event: mc.PlayerPlaceBlockAfterEvent): vo
   const currentTick = typeof mc.system.currentTick === 'number' ? mc.system.currentTick : Math.floor(Date.now() / 50);
   let state = scaffoldStates.get(player.id);
   if (!isDefined(state)) {
-    state = { lastTick: currentTick, placesInTick: 0, angleVl: 0 };
+    state = { lastTick: currentTick, placesInTick: 0, angleVl: 0, airPlaceVl: 0 };
     scaffoldStates.set(player.id, state);
   }
 
@@ -85,7 +87,7 @@ export function handlePlayerPlaceBlock(event: mc.PlayerPlaceBlockAfterEvent): vo
       const dz = block.location.z + 0.5 - head.z;
       const dist = Math.hypot(dx, dy, dz);
 
-      if (dist > 1.2) {
+      if (dist > 1.6) {
         const view = player.getViewDirection();
         const dot = (view.x * dx + view.y * dy + view.z * dz) / dist;
         if (dot < -0.25) {
@@ -101,6 +103,53 @@ export function handlePlayerPlaceBlock(event: mc.PlayerPlaceBlockAfterEvent): vo
           state.angleVl = Math.max(0, state.angleVl - 0.5);
         }
       }
+    }
+  }
+
+  // AirPlace Check: block placed without any adjacent solid block face
+  if (
+    scaffoldConfig.checkAirPlace !== false &&
+    typeof block.dimension?.getBlock === 'function' &&
+    block.typeId !== (MinecraftBlockTypes.Waterlily as string) &&
+    block.typeId !== (MinecraftBlockTypes.FrogSpawn as string)
+  ) {
+    try {
+      const loc = block.location;
+      const dim = block.dimension;
+      const neighborOffsets = [
+        { x: 1, y: 0, z: 0 },
+        { x: -1, y: 0, z: 0 },
+        { x: 0, y: 1, z: 0 },
+        { x: 0, y: -1, z: 0 },
+        { x: 0, y: 0, z: 1 },
+        { x: 0, y: 0, z: -1 },
+      ];
+      let hasSupport = false;
+      for (const offset of neighborOffsets) {
+        const neighbor = dim.getBlock({
+          x: loc.x + offset.x,
+          y: loc.y + offset.y,
+          z: loc.z + offset.z,
+        });
+        if (!isDefined(neighbor) || (!neighbor.isAir && !neighbor.isLiquid)) {
+          hasSupport = true;
+          break;
+        }
+      }
+      if (!hasSupport) {
+        state.airPlaceVl++;
+        if (state.airPlaceVl >= 2) {
+          flag(player, 'scaffoldCheck', `AirPlace: placed ${block.typeId} with no adjacent solid block`, 1, {
+            category: 'world',
+            confidence: 'low',
+          });
+          state.airPlaceVl = 1;
+        }
+      } else {
+        state.airPlaceVl = Math.max(0, state.airPlaceVl - 0.5);
+      }
+    } catch {
+      // Ignore block read errors in unloaded chunks
     }
   }
 }

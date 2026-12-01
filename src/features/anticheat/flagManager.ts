@@ -151,13 +151,15 @@ export function flag(
 
   const category =
     options?.category ??
-    (checkName.startsWith('movement')
+    (checkName.startsWith('movement') || checkName === 'noSlowCheck'
       ? 'movement'
       : checkName === 'combatCheck'
         ? 'combat'
         : checkName === 'miningCheck'
           ? 'mining'
-          : undefined);
+          : checkName === 'scaffoldCheck' || checkName === 'badPacketsCheck'
+            ? 'world'
+            : undefined);
   if (
     category === 'movement' &&
     hasGrace(player.id, ['damage', 'knockback', 'teleport', 'respawn', 'dimension_change', 'join', 'vehicle', 'bounce'])
@@ -172,7 +174,8 @@ export function flag(
   }
 
   // Lag & latency protection: never punish innocent players during server TPS drops or high ping spikes
-  const isLatencySensitive = category === 'movement' || category === 'combat' || category === 'mining';
+  const isLatencySensitive =
+    category === 'movement' || category === 'combat' || category === 'mining' || category === 'world';
   let isHighLatencyOrLag = false;
   if (isLatencySensitive) {
     const { tpsNum } = getCurrentTps();
@@ -237,7 +240,7 @@ export function flag(
     const punishedUpTo = data.lastPunishedThreshold ?? 0;
     for (const v of checkConfig.violations) {
       if ((previousVl < v.threshold || v.threshold > punishedUpTo) && data.vl >= v.threshold) {
-        const trimmedCmd = v.command.trim().toLowerCase();
+        const trimmedCmd = v.command.trim().toLowerCase().replace(/^\//, '');
         const isSevereAction = trimmedCmd.startsWith('kick ') || trimmedCmd.startsWith('ban ');
         if (confidence === 'low' && isSevereAction) {
           debugLog(
@@ -340,15 +343,17 @@ export function executePunishment(player: mc.Player, commandTemplate: string): v
   const safePlayerName = escapeCommandArg(player.name);
   const normalizedTemplate = commandTemplate.replaceAll('"{player}"', '{player}').replaceAll("'{player}'", '{player}');
   const trimmed = normalizedTemplate.trim();
+  const normalizedCmd = trimmed.replace(/^\//, '');
+  const lowerCmd = normalizedCmd.toLowerCase();
 
   // Handle AddonExe structured moderation actions directly without doomed vanilla runCommand calls
-  if (trimmed.startsWith('warn ')) {
-    const reason = trimmed.replace(/^warn\s+\{player\}\s*/i, '').trim();
+  if (lowerCmd.startsWith('warn ')) {
+    const reason = normalizedCmd.replace(/^warn\s+\{player\}\s*/i, '').trim();
     dispatchWarn(player, isNonEmptyString(reason) ? reason : 'Anti-cheat detection');
     return;
   }
-  if (trimmed.startsWith('ban ')) {
-    const argsStr = trimmed.replace(/^ban\s+\{player\}\s*/i, '').trim();
+  if (lowerCmd.startsWith('ban ')) {
+    const argsStr = normalizedCmd.replace(/^ban\s+\{player\}\s*/i, '').trim();
     dispatchBan(player, argsStr);
     return;
   }
@@ -367,9 +372,9 @@ export function executePunishment(player: mc.Player, commandTemplate: string): v
     }
   }
 
-  if (trimmed.startsWith('kick ')) {
+  if (lowerCmd.startsWith('kick ')) {
     if (!dimensionSucceeded) {
-      const reason = trimmed.replace(/^kick\s+\{player\}\s*/i, '').trim();
+      const reason = normalizedCmd.replace(/^kick\s+\{player\}\s*/i, '').trim();
       kickPlayer(player.name, isNonEmptyString(reason) ? reason : 'Anti-cheat violation');
     }
   } else if (!dimensionSucceeded) {
@@ -409,7 +414,7 @@ function dispatchBan(player: mc.Player, argsStr: string): void {
   let duration: string | undefined;
   let reason: string;
 
-  if (parts.length > 1 && /^\d+[smhdw]$/i.test(parts[0]!)) {
+  if (/^\d+[smhdw]$/i.test(parts[0]!)) {
     duration = parts[0];
     reason = parts.slice(1).join(' ');
   } else {

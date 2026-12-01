@@ -32,6 +32,7 @@ export function clearPlayerNoSlowState(playerId: string): void {
 /** Resets all NoSlow tracking state and intervals for unit test isolation. */
 export function _clearNoSlowCheckForTest(): void {
   activeItemUses.clear();
+  isEventsRegistered = false;
   if (isDefined(noSlowIntervalId)) {
     clearTrackedInterval(noSlowIntervalId);
     noSlowIntervalId = undefined;
@@ -82,7 +83,13 @@ export function evaluateNoSlowPlayers(): void {
     }
 
     // Require 500ms of continuous item use to avoid network start/stop desync false positives
-    if (now - useState.startTime < 500) {
+    const elapsedUseMs = now - useState.startTime;
+    if (elapsedUseMs < 500) {
+      continue;
+    }
+    // Auto-expire stale item-use entries if stop/release event was missed (e.g. slot switch or death)
+    if (elapsedUseMs > 15000) {
+      activeItemUses.delete(player.id);
       continue;
     }
 

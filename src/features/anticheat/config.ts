@@ -44,6 +44,8 @@ export interface MovementCheckConfig extends BaseCheckConfig {
   flightDetection: boolean;
   /** Whether to flag impossible sprint states (e.g. sprinting while sneaking or blinded). */
   invalidSprint: boolean;
+  /** Whether to also verify horizontal position displacement between checks to catch Blink/Timer hacks. */
+  checkPositionSpeed?: boolean;
   /** Grace duration in milliseconds for lingering ice inertia after jumping off slippery blocks. */
   iceFrictionGraceMs?: number;
   /** Grace duration in milliseconds for bounce inertia after landing on slime blocks. */
@@ -62,6 +64,8 @@ export interface CombatCheckConfig extends BaseCheckConfig {
   checkReach: boolean;
   /** Whether to verify and flag melee hits aimed clearly behind the attacker's view direction. */
   checkAngle?: boolean;
+  /** Whether to verify line-of-sight and flag melee hits through solid opaque blocks. */
+  checkLineOfSight?: boolean;
   /** Maximum reach distance permitted when attacking wide-hitbox boss mobs (e.g. Ender Dragon, Ghast). */
   maxReachLargeMobs?: number;
 }
@@ -82,12 +86,26 @@ export interface ScaffoldCheckConfig extends BaseCheckConfig {
   maxPlacementsPerTick: number;
   /** Whether to flag placements where the player is looking away from the placed block. */
   checkImpossibleAngle: boolean;
+  /** Whether to flag placements with no adjacent solid supporting block (AirPlace). */
+  checkAirPlace?: boolean;
 }
 
 /** Configuration for detecting full-speed movement while eating, drinking, bowing, or shielding. */
 export interface NoSlowCheckConfig extends BaseCheckConfig {
   /** Maximum allowable horizontal speed in blocks per second while actively using an item. */
   maxSpeedWhileUsing: number;
+}
+
+/** Configuration for protocol and impossible client-state anomaly checks. */
+export interface BadPacketsCheckConfig extends BaseCheckConfig {
+  /** Whether to flag self-attack hits. */
+  checkSelfAttack: boolean;
+  /** Whether to flag out-of-bounds or non-finite rotation pitch values. */
+  checkInvalidRotation: boolean;
+  /** Whether to flag world or combat interactions while dead. */
+  checkDeadAction: boolean;
+  /** Whether to flag invalid hotbar slot indices. */
+  checkInvalidSlot: boolean;
 }
 
 /** Configuration for the Nether roof restriction system. */
@@ -122,6 +140,8 @@ export interface AnticheatConfig {
   scaffoldCheck?: ScaffoldCheckConfig;
   /** Item-use movement speed verification rules. */
   noSlowCheck?: NoSlowCheckConfig;
+  /** Protocol and impossible client-state anomaly rules. */
+  badPacketsCheck?: BadPacketsCheckConfig;
   /** Nether ceiling boundary protection rules. */
   antiNetherRoof: AntiNetherRoofConfig;
 }
@@ -166,6 +186,7 @@ export const anticheatConfig: AnticheatConfig = {
     maxSpeedElytra: 80,
     flightDetection: false,
     invalidSprint: true,
+    checkPositionSpeed: true,
     iceFrictionGraceMs: 1500,
     slimeBounceGraceMs: 2500,
   },
@@ -182,6 +203,7 @@ export const anticheatConfig: AnticheatConfig = {
     checkAutoClicker: true,
     checkReach: true,
     checkAngle: true,
+    checkLineOfSight: true,
     maxReachLargeMobs: 6.5,
   },
   miningCheck: {
@@ -203,6 +225,7 @@ export const anticheatConfig: AnticheatConfig = {
     violations: [{ threshold: 5, command: 'warn {player} Suspicious block placement.' }],
     maxPlacementsPerTick: 4,
     checkImpossibleAngle: true,
+    checkAirPlace: true,
   },
   noSlowCheck: {
     enabled: false,
@@ -210,6 +233,19 @@ export const anticheatConfig: AnticheatConfig = {
     flagDecaySeconds: 60,
     violations: [{ threshold: 5, command: 'warn {player} Moving too fast while using an item.' }],
     maxSpeedWhileUsing: 5.5,
+  },
+  badPacketsCheck: {
+    enabled: false,
+    notifyStaff: true,
+    flagDecaySeconds: 60,
+    violations: [
+      { threshold: 3, command: 'warn {player} Invalid client state detected.' },
+      { threshold: 8, command: 'kick {player} BadPackets detected.' },
+    ],
+    checkSelfAttack: true,
+    checkInvalidRotation: true,
+    checkDeadAction: true,
+    checkInvalidSlot: true,
   },
   antiNetherRoof: {
     enabled: false,
