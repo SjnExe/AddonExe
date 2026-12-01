@@ -46,17 +46,17 @@ For quick setup questions, check the [Frequently Asked Questions (F.A.Q.)](faq.m
 **Problem: Legitimate players are getting flagged for mining speed.**
 
 - Mining rate limiting automatically provides headroom expansion for Haste effects (+2) and Efficiency tools (+2).
-- If players experience heavy client ping fluctuations or packet batching, open `/panel` -> **Staff Dashboard** -> **Moderation Center** -> **Mining Rules** and adjust `Max Breaks Per Second` (e.g. from 24 to 28) or reduce `VL Increment`.
+- If players experience heavy client ping fluctuations or packet batching, open `/panel` -> **Staff Dashboard** -> **Moderation Center** -> **Anti-Cheat Center** -> **General & Check Settings** and adjust `Max Breaks Per Tick` (default 3) or `Max Break Reach (blocks)` (default 6.5).
 
 **Problem: Staff are receiving alerts for naturally exposed ores in caves.**
 
 - AddonExe includes 6-neighbor cave air exposure and 2-block deep cave space verification.
-- Verify that **Check Air Exposure** is enabled in `/panel` -> **Staff Dashboard** -> **Moderation Center** -> **X-Ray Heuristics**. This ensures only buried, unexposed ores increment suspicion.
+- Verify that **Check Air Exposure** is enabled in `/panel` -> **Staff Dashboard** -> **Moderation Center** -> **Anti-Cheat Center** -> **X-Ray Settings**. This ensures only buried, unexposed ores increment suspicion.
 
 **Problem: Combat checks trigger flags during intense mob swarms or server TPS drops.**
 
-- Reach checks measure distance from the attacker's eye level with a token-bucket accumulator to avoid single-tick spikes.
-- If needed, adjust `Max Reach Distance` (default 4.25 blocks) or `Max CPS` (default 20 CPS) in `/panel` -> **Staff Dashboard** -> **Moderation Center** -> **Combat Rules**.
+- Reach checks clamp to entity hitbox height with ping compensation, and lag protection automatically suppresses or dampens flags when server TPS drops or player ping is high.
+- If needed, adjust `Max Combat Reach (blocks)` (default 4.5) or `Max Allowed CPS` (default 20) in `/panel` -> **Staff Dashboard** -> **Moderation Center** -> **Anti-Cheat Center** -> **General & Check Settings**.
 
 ---
 

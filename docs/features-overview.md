@@ -39,10 +39,11 @@ Accessible via `/panel` (`/ui`, `/menu`) or by right-clicking/using the craftabl
 - **Reports & Audit Logs:** Player reporting (`/report`, `/reports`) and a filterable in-game log viewer (`/logs`, `/chatlog`) for Punishments, Anti-Cheat Flags, and Chat History.
 - **Anti-Cheat & Heuristic Detection Suite:**
   - **Heuristic X-Ray Detection:** Advanced statistical and environmental analysis inspecting 6-neighbor block exposure, 2-block deep cave space openness, rolling stone-to-ore ratios, and spatial vein clustering. Suppresses false alerts for naturally exposed cave wall ores while flagging buried vein excavation.
-  - **Combat Auditing:** Real-time attack analysis tracking eye-origin 3D reach distance and rolling-window CPS rates with token-bucket violation accumulation.
-  - **Mining Rate Limiting:** Tick-based block break rate auditing with instant/soft block exemptions (crops, leaves, foliage, snow layers) and dynamic headroom expansion for Haste effects and Efficiency tools.
-  - **Movement & Flight Checks:** Speed and flight anomaly detection featuring mount riding exemptions, Trident Riptide velocity headroom, climbable/non-cubic grounding resolution (slabs, stairs, scaffolding, cobwebs), and `InvalidSprint` detection.
-  - **In-Game Administration & Logs:** Staff violation toggles (`/notify`, `/xraynotify`), punishment/flag history (`/history`, `/logs`), and dark-mode configuration forms for Combat Rules, Mining Rules, and X-Ray Heuristics in `/panel`.
+  - **Combat Auditing:** Real-time melee analysis tracking eye-to-hitbox 3D reach distance (with tall/large mob hitbox clamping and ping compensation), rolling-window CPS rates, KillAura attack angles, and line-of-sight raycast checks to catch wall-hits.
+  - **Mining & Scaffold Protection:** Tick-based block break rate and break reach auditing (with instant/soft block exemptions and Haste/Efficiency headroom), plus Scaffold detection for FastPlace, impossible backward placement angles, and mid-air placement (AirPlace).
+  - **Movement, NoSlow & Nether Roof:** Horizontal velocity and position-displacement speed checks (catching Blink/Timer), flight/hover detection, `InvalidSprint` detection, `NoSlow` item-use movement speed monitoring, and Nether bedrock roof enforcement with mount, Riptide, ice, slime/bed bounce, and teleport grace windows.
+  - **Item & BadPackets Checks:** Instant inventory and equipment inspection for banned items, illegal stack sizes, and over-enchanted gear, plus `BadPackets` protocol checks for self-attacks, impossible pitch rotations, dead-state actions, and invalid hotbar slots.
+  - **In-Game Administration & Logs:** Staff violation toggles (`/notify`, `/xraynotify`), punishment/flag history (`/history`, `/logs`), and the unified **Anti-Cheat Center** in `/panel` -> **Staff Dashboard** -> **Moderation Center**.
   - **Hidden World Seed:** Hides the world seed from the client settings screen (`world_section.json`).
 
 ---
