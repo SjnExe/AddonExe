@@ -71,6 +71,29 @@ function inspectInventory(inventory: mc.Container): string {
   return output;
 }
 
+function resolveInspectTarget(
+  executor: CommandExecutor,
+  targetName: unknown,
+  containerLabel: string,
+): { targetId: string; targetPlayer?: mc.Player } | undefined {
+  if (typeof targetName !== 'string') {
+    return undefined;
+  }
+  const targetPlayer =
+    executor instanceof mc.Player ? resolveTarget(targetName, executor)[0] : findPlayerByName(targetName);
+  const targetId = targetPlayer?.id ?? getPlayerIdByName(targetName);
+
+  if (!isNonEmptyString(targetId)) {
+    executor.sendMessage('§cPlayer not found.');
+    return undefined;
+  }
+  if (executor instanceof mc.Player && executor.id !== targetId && !canTarget(executor, targetId)) {
+    executor.sendMessage(`§cYou cannot view the ${containerLabel} of a player with the same or higher rank than you.`);
+    return undefined;
+  }
+  return { targetId, targetPlayer };
+}
+
 const invseeCommand: CustomCommand = {
   name: 'invsee',
   description: 'View the inventory of an online or offline player.',
@@ -79,24 +102,18 @@ const invseeCommand: CustomCommand = {
   allowConsole: true,
   parameters: [{ name: 'player', type: 'string', optional: false }],
   execute: (executor: CommandExecutor, params: Record<string, unknown>) => {
-    const targetName = params.player;
-    if (typeof targetName !== 'string') {
+    const resolved = resolveInspectTarget(executor, params.player, 'inventory');
+    if (!isDefined(resolved)) {
       return;
     }
-    const targetPlayer =
-      executor instanceof mc.Player ? resolveTarget(targetName, executor)[0] : findPlayerByName(targetName);
+    const { targetId, targetPlayer } = resolved;
+
+    if (executor instanceof mc.Player) {
+      void showInventoryPanel(executor, targetId);
+      return;
+    }
 
     if (isDefined(targetPlayer)) {
-      if (executor instanceof mc.Player && executor.id !== targetPlayer.id && !canTarget(executor, targetPlayer.id)) {
-        executor.sendMessage('§cYou cannot view the inventory of a player with the same or higher rank than you.');
-        return;
-      }
-
-      if (executor instanceof mc.Player) {
-        void showInventoryPanel(executor, targetPlayer.id);
-        return;
-      }
-
       executor.sendMessage(`§eInventory of ${targetPlayer.name}:`);
       const inventory = targetPlayer.getComponent(EntityComponentTypes.Inventory)?.container;
       const equipment = targetPlayer.getComponent(EntityComponentTypes.Equippable);
@@ -120,23 +137,8 @@ const invseeCommand: CustomCommand = {
       return;
     }
 
-    const offlineId = getPlayerIdByName(targetName);
-    if (!isNonEmptyString(offlineId)) {
-      executor.sendMessage('§cPlayer not found.');
-      return;
-    }
-    if (executor instanceof mc.Player && executor.id !== offlineId && !canTarget(executor, offlineId)) {
-      executor.sendMessage('§cYou cannot view the inventory of a player with the same or higher rank than you.');
-      return;
-    }
-
-    if (executor instanceof mc.Player) {
-      void showInventoryPanel(executor, offlineId);
-      return;
-    }
-
-    const offlineData = loadPlayerData(offlineId);
-    const displayName = getPlayerNameById(offlineId) ?? targetName;
+    const offlineData = loadPlayerData(targetId);
+    const displayName = getPlayerNameById(targetId) ?? String(params.player);
     if (!isDefined(offlineData)) {
       executor.sendMessage('§cCould not load offline player data.');
       return;
@@ -294,25 +296,22 @@ const ecseeCommand: CustomCommand = {
     { name: 'mode', type: 'string', optional: true, enumOptions: ['chat', 'ui'] },
   ],
   execute: async (executor: CommandExecutor, params: Record<string, unknown>) => {
-    const targetName = params.player;
-    if (typeof targetName !== 'string') {
+    const resolved = resolveInspectTarget(executor, params.player, 'Ender Chest');
+    if (!isDefined(resolved)) {
       return;
     }
-    const targetPlayer =
-      executor instanceof mc.Player ? resolveTarget(targetName, executor)[0] : findPlayerByName(targetName);
+    const { targetId, targetPlayer } = resolved;
+
+    if (executor instanceof mc.Player && typeof params.mode === 'string' && params.mode.toLowerCase() === 'ui') {
+      const { showEnderChestPanel } = await import('@core/ui/panels/inventoryPanel.js');
+      if (!executor.isValid) {
+        return;
+      }
+      await showEnderChestPanel(executor, targetId);
+      return;
+    }
 
     if (isDefined(targetPlayer)) {
-      if (executor instanceof mc.Player && executor.id !== targetPlayer.id && !canTarget(executor, targetPlayer.id)) {
-        executor.sendMessage('§cYou cannot view the Ender Chest of a player with the same or higher rank than you.');
-        return;
-      }
-
-      if (executor instanceof mc.Player && typeof params.mode === 'string' && params.mode.toLowerCase() === 'ui') {
-        const { showEnderChestPanel } = await import('@core/ui/panels/inventoryPanel.js');
-        await showEnderChestPanel(executor, targetPlayer.id);
-        return;
-      }
-
       const enderInv = targetPlayer.getComponent(EntityComponentTypes.EnderInventory) as
         mc.EntityEnderInventoryComponent | undefined;
       if (!isDefined(enderInv) || !isDefined(enderInv.container)) {
@@ -339,24 +338,8 @@ const ecseeCommand: CustomCommand = {
       return;
     }
 
-    const offlineId = getPlayerIdByName(targetName);
-    if (!isNonEmptyString(offlineId)) {
-      executor.sendMessage('§cPlayer not found.');
-      return;
-    }
-    if (executor instanceof mc.Player && executor.id !== offlineId && !canTarget(executor, offlineId)) {
-      executor.sendMessage('§cYou cannot view the Ender Chest of a player with the same or higher rank than you.');
-      return;
-    }
-
-    if (executor instanceof mc.Player && typeof params.mode === 'string' && params.mode.toLowerCase() === 'ui') {
-      const { showEnderChestPanel } = await import('@core/ui/panels/inventoryPanel.js');
-      await showEnderChestPanel(executor, offlineId);
-      return;
-    }
-
-    const offlineData = loadPlayerData(offlineId);
-    const displayName = getPlayerNameById(offlineId) ?? targetName;
+    const offlineData = loadPlayerData(targetId);
+    const displayName = getPlayerNameById(targetId) ?? String(params.player);
     const ecRecord = offlineData?.offlineEnderChest ?? {};
     let output = '';
     for (const [slotStr, item] of Object.entries(ecRecord)) {

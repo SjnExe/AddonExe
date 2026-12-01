@@ -13,33 +13,39 @@ interface WarpCommandArgs {
   warpName?: string;
 }
 
+const warpNameParameter = {
+  name: 'warpName',
+  type: 'string' as const,
+  optional: true,
+  enumOptions: () => {
+    try {
+      return warpsManager.listWarps();
+    } catch {
+      return [];
+    }
+  },
+};
+
+function requireEnabledWarpPlayer(executor: CommandExecutor): executor is mc.Player {
+  if (!(executor instanceof mc.Player)) {
+    return false;
+  }
+  if (!getConfig().warps.enabled) {
+    sendMessage(warpsDisabled, executor);
+    return false;
+  }
+  return true;
+}
+
 const warpCommand: CustomCommand = {
   name: 'warp',
   description: 'Teleports you to a set warp location.',
   category: 'Transportation',
   aliases: ['warps'],
   permissionNode: 'cmd.warp.member',
-  parameters: [
-    {
-      name: 'warpName',
-      type: 'string',
-      optional: true,
-      enumOptions: () => {
-        try {
-          return warpsManager.listWarps();
-        } catch {
-          return [];
-        }
-      },
-    },
-  ],
+  parameters: [warpNameParameter],
   execute: async (executor: CommandExecutor, args: Record<string, unknown>) => {
-    if (!(executor instanceof mc.Player)) {
-      return;
-    }
-    const config = getConfig();
-    if (!config.warps.enabled) {
-      sendMessage(warpsDisabled, executor);
+    if (!requireEnabledWarpPlayer(executor)) {
       return;
     }
 
@@ -50,6 +56,7 @@ const warpCommand: CustomCommand = {
         return;
       }
 
+      const config = getConfig();
       executeTeleport({
         executor,
         location: warpLocation,
@@ -120,13 +127,7 @@ const addWarpCommand: CustomCommand = {
     { name: 'z', type: 'int', optional: true },
   ],
   execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    if (!(executor instanceof mc.Player)) {
-      return;
-    }
-
-    const config = getConfig();
-    if (!config.warps.enabled) {
-      sendMessage(warpsDisabled, executor);
+    if (!requireEnabledWarpPlayer(executor)) {
       return;
     }
 
@@ -156,28 +157,9 @@ const delWarpCommand: CustomCommand = {
   description: 'Deletes an existing warp.',
   category: 'Transportation',
   permissionNode: 'cmd.delwarp.admin', // Admin
-  parameters: [
-    {
-      name: 'warpName',
-      type: 'string',
-      optional: true,
-      enumOptions: () => {
-        try {
-          return warpsManager.listWarps();
-        } catch {
-          return [];
-        }
-      },
-    },
-  ],
+  parameters: [warpNameParameter],
   execute: async (executor: CommandExecutor, args: Record<string, unknown>) => {
-    if (!(executor instanceof mc.Player)) {
-      return;
-    }
-
-    const config = getConfig();
-    if (!config.warps.enabled) {
-      sendMessage(warpsDisabled, executor);
+    if (!requireEnabledWarpPlayer(executor)) {
       return;
     }
 

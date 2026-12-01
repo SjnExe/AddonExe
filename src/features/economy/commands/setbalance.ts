@@ -81,60 +81,72 @@ function handleOnlineEconomyCommand(
   }
 }
 
-const setBalanceCommand: CustomCommand = {
-  name: 'setbalance',
-  aliases: ['setbal', 'setmoney'],
-  description: "Sets a player's (or players') balance to a specific amount.",
-  category: 'Economy',
-  permissionNode: 'cmd.setbalance.admin',
-  allowConsole: true,
-  hidden: true,
-  parameters: [
-    {
-      name: 'targets',
-      type: 'player',
-      description: 'The player(s) to target.',
+type BalanceAction = 'set' | 'add' | 'remove';
+
+function createBalanceCommand(
+  name: string,
+  aliases: string[],
+  description: string,
+  action: BalanceAction,
+  isOffline: boolean,
+  targetDescription?: string,
+  amountDescription?: string,
+): CustomCommand {
+  return {
+    name,
+    aliases,
+    description,
+    category: 'Economy',
+    permissionNode: `cmd.${name}.admin`,
+    allowConsole: true,
+    ...(isOffline ? {} : { hidden: true }),
+    parameters: [
+      {
+        name: isOffline ? 'target' : 'targets',
+        type: isOffline ? 'string' : 'player',
+        ...(isNonEmptyString(targetDescription) ? { description: targetDescription } : {}),
+      },
+      {
+        name: 'amount',
+        type: 'string',
+        ...(isNonEmptyString(amountDescription) ? { description: amountDescription } : {}),
+      },
+    ],
+    execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
+      if (isOffline) {
+        handleOfflineEconomyCommand(executor, args, action);
+      } else {
+        handleOnlineEconomyCommand(executor, args, action);
+      }
     },
-    { name: 'amount', type: 'string', description: 'The amount to set.' },
-  ],
-  execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    handleOnlineEconomyCommand(executor, args, 'set');
-  },
-};
+  };
+}
 
-const addBalanceCommand: CustomCommand = {
-  name: 'addbalance',
-  aliases: ['addbal', '+bal'],
-  description: "Adds a specific amount to a player's (or players') balance.",
-  category: 'Economy',
-  permissionNode: 'cmd.addbalance.admin',
-  allowConsole: true,
-  hidden: true,
-  parameters: [
-    { name: 'targets', type: 'player' },
-    { name: 'amount', type: 'string' },
-  ],
-  execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    handleOnlineEconomyCommand(executor, args, 'add');
-  },
-};
+const setBalanceCommand = createBalanceCommand(
+  'setbalance',
+  ['setbal', 'setmoney'],
+  "Sets a player's (or players') balance to a specific amount.",
+  'set',
+  false,
+  'The player(s) to target.',
+  'The amount to set.',
+);
 
-const removeBalanceCommand: CustomCommand = {
-  name: 'removebalance',
-  aliases: ['removebal', '-bal', 'rembal'],
-  description: "Removes a specific amount from a player's (or players') balance.",
-  category: 'Economy',
-  permissionNode: 'cmd.removebalance.admin',
-  allowConsole: true,
-  hidden: true,
-  parameters: [
-    { name: 'targets', type: 'player' },
-    { name: 'amount', type: 'string' },
-  ],
-  execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    handleOnlineEconomyCommand(executor, args, 'remove');
-  },
-};
+const addBalanceCommand = createBalanceCommand(
+  'addbalance',
+  ['addbal', '+bal'],
+  "Adds a specific amount to a player's (or players') balance.",
+  'add',
+  false,
+);
+
+const removeBalanceCommand = createBalanceCommand(
+  'removebalance',
+  ['removebal', '-bal', 'rembal'],
+  "Removes a specific amount from a player's (or players') balance.",
+  'remove',
+  false,
+);
 
 // --- Offline Commands (String Name Support) ---
 
@@ -202,53 +214,30 @@ function handleOfflineEconomyCommand(
   }
 }
 
-const oSetBalanceCommand: CustomCommand = {
-  name: 'osetbalance',
-  aliases: ['osetbal', 'offlinesetbalance'],
-  description: "Sets an offline player's balance.",
-  category: 'Economy',
-  permissionNode: 'cmd.osetbalance.admin',
-  allowConsole: true,
-  parameters: [
-    { name: 'target', type: 'string', description: "The player's name." },
-    { name: 'amount', type: 'string' },
-  ],
-  execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    handleOfflineEconomyCommand(executor, args, 'set');
-  },
-};
+const oSetBalanceCommand = createBalanceCommand(
+  'osetbalance',
+  ['osetbal', 'offlinesetbalance'],
+  "Sets an offline player's balance.",
+  'set',
+  true,
+  "The player's name.",
+);
 
-const oAddBalanceCommand: CustomCommand = {
-  name: 'oaddbalance',
-  aliases: ['oaddbal', 'offlineaddbalance'],
-  description: "Adds amount to an offline player's balance.",
-  category: 'Economy',
-  permissionNode: 'cmd.oaddbalance.admin',
-  allowConsole: true,
-  parameters: [
-    { name: 'target', type: 'string' },
-    { name: 'amount', type: 'string' },
-  ],
-  execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    handleOfflineEconomyCommand(executor, args, 'add');
-  },
-};
+const oAddBalanceCommand = createBalanceCommand(
+  'oaddbalance',
+  ['oaddbal', 'offlineaddbalance'],
+  "Adds amount to an offline player's balance.",
+  'add',
+  true,
+);
 
-const oRemoveBalanceCommand: CustomCommand = {
-  name: 'oremovebalance',
-  aliases: ['oremovebal', 'offlineremovebalance'],
-  description: "Removes amount from an offline player's balance.",
-  category: 'Economy',
-  permissionNode: 'cmd.oremovebalance.admin',
-  allowConsole: true,
-  parameters: [
-    { name: 'target', type: 'string' },
-    { name: 'amount', type: 'string' },
-  ],
-  execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    handleOfflineEconomyCommand(executor, args, 'remove');
-  },
-};
+const oRemoveBalanceCommand = createBalanceCommand(
+  'oremovebalance',
+  ['oremovebal', 'offlineremovebalance'],
+  "Removes amount from an offline player's balance.",
+  'remove',
+  true,
+);
 
 export default [
   setBalanceCommand,

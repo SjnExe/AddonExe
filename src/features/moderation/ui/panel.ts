@@ -135,12 +135,28 @@ export async function handleWarnPlayer(player: mc.Player, targetPlayerId: string
   warnPlayer(player, target, reason);
 }
 
-export async function handleKickPlayer(player: mc.Player, targetPlayerId: string): Promise<void> {
+async function getTargetPlayerData(player: mc.Player, targetPlayerId: string) {
   const { getPlayer } = await import('@core/data/playerDataManager.js');
+  if (!player.isValid) {
+    return undefined;
+  }
   const targetData = getPlayer(targetPlayerId);
-
   if (!isDefined(targetData)) {
     player.sendMessage('§4Player data not found.');
+    return undefined;
+  }
+  return targetData;
+}
+
+/**
+ * Displays the kick modal and kicks the target player if online.
+ *
+ * @param player Administrative player initiating the kick.
+ * @param targetPlayerId Target player ID.
+ */
+export async function handleKickPlayer(player: mc.Player, targetPlayerId: string): Promise<void> {
+  const targetData = await getTargetPlayerData(player, targetPlayerId);
+  if (!isDefined(targetData)) {
     return;
   }
 
@@ -167,12 +183,15 @@ export async function handleKickPlayer(player: mc.Player, targetPlayerId: string
   }
 }
 
+/**
+ * Displays the mute modal and applies a timed mute punishment.
+ *
+ * @param player Administrative player initiating the mute.
+ * @param targetPlayerId Target player ID.
+ */
 export async function handleMutePlayer(player: mc.Player, targetPlayerId: string): Promise<void> {
-  const { getPlayer } = await import('@core/data/playerDataManager.js');
-  const targetData = getPlayer(targetPlayerId);
-
+  const targetData = await getTargetPlayerData(player, targetPlayerId);
   if (!isDefined(targetData)) {
-    player.sendMessage('§4Player data not found.');
     return;
   }
 
@@ -231,12 +250,15 @@ export async function handleUnmutePlayer(player: mc.Player, targetPlayerId: stri
   }
 }
 
+/**
+ * Displays the ban modal and applies a temporary or permanent ban.
+ *
+ * @param player Administrative player initiating the ban.
+ * @param targetPlayerId Target player ID.
+ */
 export async function handleBanPlayer(player: mc.Player, targetPlayerId: string): Promise<void> {
-  const { getPlayer } = await import('@core/data/playerDataManager.js');
-  const targetData = getPlayer(targetPlayerId);
-
+  const targetData = await getTargetPlayerData(player, targetPlayerId);
   if (!isDefined(targetData)) {
-    player.sendMessage('§4Player data not found.');
     return;
   }
 
@@ -279,11 +301,15 @@ export async function handleBanPlayer(player: mc.Player, targetPlayerId: string)
   player.sendMessage(`§2Banned ${targetData.name}.`);
 }
 
+/**
+ * Displays the report submission modal for a target player.
+ *
+ * @param player Player submitting the report.
+ * @param targetPlayerId Target player ID.
+ */
 export async function handleReportPlayer(player: mc.Player, targetPlayerId: string): Promise<void> {
-  const { getPlayer } = await import('@core/data/playerDataManager.js');
-  const targetData = getPlayer(targetPlayerId);
+  const targetData = await getTargetPlayerData(player, targetPlayerId);
   if (!isDefined(targetData)) {
-    player.sendMessage('§4Player data not found.');
     return;
   }
 
@@ -306,53 +332,75 @@ export async function handleReportPlayer(player: mc.Player, targetPlayerId: stri
   player.sendMessage('§2Report sent successfully. Admins have been notified.');
 }
 
-/**
- * Displays the unban management form allowing administrators to unban players by selection or name.
- *
- * @param player The administrative player opening the unban menu.
- */
-export async function handleUnbanForm(player: mc.Player): Promise<void> {
+interface UnpunishFormOptions {
+  type: 'ban' | 'mute';
+  actionLabel: string;
+  pastTense: string;
+  adjective: string;
+  buttonColor: string;
+  buttonIcon: string;
+  formatExpiry: (expires: number) => string;
+  onUnpunish?: (playerId: string) => void;
+  refresh: (player: mc.Player) => Promise<void>;
+}
+
+async function showUnpunishForm(player: mc.Player, options: UnpunishFormOptions): Promise<void> {
   const { getPlayerNameById, loadPlayerData } = await import('@core/data/playerDataManager.js');
-  const activeBans = punishmentManager.getActivePunishmentsByType('ban');
+  if (!player.isValid) {
+    return;
+  }
+  const activeEntries = punishmentManager.getActivePunishmentsByType(options.type);
 
   const form = new ActionFormBuilder()
-    .title(`Unban Player (${activeBans.length} Active)`)
-    .body('Select a banned player below to unban immediately, or type a name manually:')
-    .button('§l§6Type Player Name Manually\n§r§7Unban by exact username', 'textures/ui/book_edit_default', async () => {
-      const modal = new CustomFormBuilder<{ name: string }>('Unban Player by Name')
-        .textField('name', 'Player Name (exact)', 'Enter the name of the banned player', '')
-        .submitButton('Unban');
-      const res = await modal.show(player);
-      if (res && isNonEmptyString(res.name.trim())) {
-        const targetId = getPlayerIdByName(res.name.trim());
-        if (isNonEmptyString(targetId)) {
-          punishmentManager.removePunishment(targetId, 'ban');
-          player.sendMessage(`§2Unbanned ${res.name.trim()}.`);
-        } else {
-          player.sendMessage('§4Player not found in database.');
+    .title(`${options.actionLabel} Player (${activeEntries.length} Active)`)
+    .body(
+      `Select a ${options.adjective} player below to ${options.actionLabel.toLowerCase()} immediately, or type a name manually:`,
+    )
+    .button(
+      `§l§6Type Player Name Manually\n§r§7${options.actionLabel} by exact username`,
+      'textures/ui/book_edit_default',
+      async () => {
+        const modal = new CustomFormBuilder<{ name: string }>(`${options.actionLabel} Player by Name`)
+          .textField('name', 'Player Name (exact)', `Enter the name of the ${options.adjective} player`, '')
+          .submitButton(options.actionLabel);
+        const res = await modal.show(player);
+        if (!player.isValid) {
+          return;
         }
-      }
-      await showModerationPanel(player);
-    });
+        if (res && isNonEmptyString(res.name.trim())) {
+          const targetId = getPlayerIdByName(res.name.trim());
+          if (isNonEmptyString(targetId)) {
+            punishmentManager.removePunishment(targetId, options.type);
+            options.onUnpunish?.(targetId);
+            player.sendMessage(`§2${options.pastTense} ${res.name.trim()}.`);
+          } else {
+            player.sendMessage('§4Player not found in database.');
+          }
+        }
+        await showModerationPanel(player);
+      },
+    );
 
-  for (const entry of activeBans) {
+  const permanentThreshold = Date.now() + 50 * 365 * 86_400_000;
+  for (const entry of activeEntries) {
     const pName = getPlayerNameById(entry.playerId) ?? loadPlayerData(entry.playerId)?.name ?? entry.playerId;
     const expText =
       !Number.isFinite(entry.punishment.expires) ||
       entry.punishment.expires === Infinity ||
       entry.punishment.expires <= 0 ||
-      entry.punishment.expires > Date.now() + 50 * 365 * 86_400_000
+      entry.punishment.expires > permanentThreshold
         ? 'Permanent'
-        : new Date(entry.punishment.expires).toLocaleDateString();
-    form.button(
-      `§l§c${pName}§r §8(${expText})\n§7${entry.punishment.reason}`,
-      'textures/ui/refresh_light',
-      async () => {
-        punishmentManager.removePunishment(entry.playerId, 'ban');
-        player.sendMessage(`§2Unbanned ${pName}.`);
-        await handleUnbanForm(player);
-      },
-    );
+        : options.formatExpiry(entry.punishment.expires);
+    const label =
+      options.type === 'ban'
+        ? `§l${options.buttonColor}${pName}§r §8(${expText})\n§7${entry.punishment.reason}`
+        : `§l${options.buttonColor}${pName}§r §8(Until ${expText})\n§7${entry.punishment.reason}`;
+    form.button(label, options.buttonIcon, async () => {
+      punishmentManager.removePunishment(entry.playerId, options.type);
+      options.onUnpunish?.(entry.playerId);
+      player.sendMessage(`§2${options.pastTense} ${pName}.`);
+      await options.refresh(player);
+    });
   }
 
   form.addBackButton(async () => {
@@ -363,67 +411,45 @@ export async function handleUnbanForm(player: mc.Player): Promise<void> {
 }
 
 /**
+ * Displays the unban management form allowing administrators to unban players by selection or name.
+ *
+ * @param player The administrative player opening the unban menu.
+ */
+export async function handleUnbanForm(player: mc.Player): Promise<void> {
+  await showUnpunishForm(player, {
+    type: 'ban',
+    actionLabel: 'Unban',
+    pastTense: 'Unbanned',
+    adjective: 'banned',
+    buttonColor: '§c',
+    buttonIcon: 'textures/ui/refresh_light',
+    formatExpiry: (expires) => new Date(expires).toLocaleDateString(),
+    refresh: handleUnbanForm,
+  });
+}
+
+/**
  * Displays the unmute management form allowing administrators to unmute players by selection or name.
  *
  * @param player The administrative player opening the unmute menu.
  */
 export async function handleUnmuteForm(player: mc.Player): Promise<void> {
-  const { getPlayerNameById, loadPlayerData } = await import('@core/data/playerDataManager.js');
-  const activeMutes = punishmentManager.getActivePunishmentsByType('mute');
-
-  const form = new ActionFormBuilder()
-    .title(`Unmute Player (${activeMutes.length} Active)`)
-    .body('Select a muted player below to unmute immediately, or type a name manually:')
-    .button(
-      '§l§6Type Player Name Manually\n§r§7Unmute by exact username',
-      'textures/ui/book_edit_default',
-      async () => {
-        const modal = new CustomFormBuilder<{ name: string }>('Unmute Player by Name')
-          .textField('name', 'Player Name (exact)', 'Enter the name of the muted player', '')
-          .submitButton('Unmute');
-        const res = await modal.show(player);
-        if (res && isNonEmptyString(res.name.trim())) {
-          const targetId = getPlayerIdByName(res.name.trim());
-          if (isNonEmptyString(targetId)) {
-            punishmentManager.removePunishment(targetId, 'mute');
-            player.sendMessage(`§2Unmuted ${res.name.trim()}.`);
-          } else {
-            player.sendMessage('§4Player not found in database.');
-          }
-        }
-        await showModerationPanel(player);
-      },
-    );
-
-  for (const entry of activeMutes) {
-    const pName = getPlayerNameById(entry.playerId) ?? loadPlayerData(entry.playerId)?.name ?? entry.playerId;
-    const expText =
-      !Number.isFinite(entry.punishment.expires) ||
-      entry.punishment.expires === Infinity ||
-      entry.punishment.expires <= 0 ||
-      entry.punishment.expires > Date.now() + 50 * 365 * 86_400_000
-        ? 'Permanent'
-        : new Date(entry.punishment.expires).toLocaleTimeString();
-    form.button(
-      `§l§e${pName}§r §8(Until ${expText})\n§7${entry.punishment.reason}`,
-      'textures/ui/mute_off',
-      async () => {
-        punishmentManager.removePunishment(entry.playerId, 'mute');
-        const onlineTarget = getPlayerFromCache(entry.playerId);
-        if (isDefined(onlineTarget)) {
-          onlineTarget.sendMessage('§2You have been unmuted.');
-        }
-        player.sendMessage(`§2Unmuted ${pName}.`);
-        await handleUnmuteForm(player);
-      },
-    );
-  }
-
-  form.addBackButton(async () => {
-    await showModerationPanel(player);
+  await showUnpunishForm(player, {
+    type: 'mute',
+    actionLabel: 'Unmute',
+    pastTense: 'Unmuted',
+    adjective: 'muted',
+    buttonColor: '§e',
+    buttonIcon: 'textures/ui/mute_off',
+    formatExpiry: (expires) => new Date(expires).toLocaleTimeString(),
+    onUnpunish: (playerId) => {
+      const onlineTarget = getPlayerFromCache(playerId);
+      if (isDefined(onlineTarget)) {
+        onlineTarget.sendMessage('§2You have been unmuted.');
+      }
+    },
+    refresh: handleUnmuteForm,
   });
-
-  await form.show(player);
 }
 
 export async function showPlayerModerationHistoryPanel(

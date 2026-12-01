@@ -1,6 +1,6 @@
-import { deserializeItem, serializeItem } from '@core/data/itemSerializer.js';
+import { deserializeItem, type SerializedItem, serializeItem } from '@core/data/itemSerializer.js';
 import { getPlayerFromCache } from '@core/data/playerCache.js';
-import { getPlayerNameById, loadPlayerData, updatePlayerData } from '@core/data/playerDataManager.js';
+import { getPlayerNameById, loadPlayerData, type PlayerData, updatePlayerData } from '@core/data/playerDataManager.js';
 import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { canTarget } from '@core/permissions/rankManager.js';
 import { showPanel } from '@core/ui/uiManager.js';
@@ -12,6 +12,98 @@ import { EntityComponentTypes } from '@minecraft/server';
 import { MinecraftItemTypes } from '@minecraft/vanilla-data';
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
+
+type OfflineSlotMode = 'inventory' | 'enderchest' | 'equipment';
+
+function addCloneItemButton(
+  form: ActionFormBuilder,
+  staff: mc.Player,
+  currentItem: mc.ItemStack,
+  displayName: string,
+  reopenParent: () => Promise<void>,
+): void {
+  form.button('§bClone Copy to My Inventory', 'textures/ui/copy', async () => {
+    if (!staff.isValid) {
+      return;
+    }
+    const myInv = (staff.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined)
+      ?.container;
+    if (isDefined(myInv)) {
+      const leftover = myInv.addItem(currentItem.clone());
+      if (isDefined(leftover)) {
+        staff.sendMessage('§cYour inventory is full.');
+      } else {
+        staff.sendMessage(`§aCloned ${displayName} x${currentItem.amount} to your inventory.`);
+      }
+    }
+    await reopenParent();
+  });
+}
+
+function getOfflineSlotSnapshot(
+  data: PlayerData | undefined,
+  mode: OfflineSlotMode,
+  slotKey: number | string,
+): SerializedItem | undefined {
+  if (mode === 'equipment') {
+    return data?.offlineEquipment?.[slotKey as mc.EquipmentSlot];
+  }
+  if (mode === 'enderchest') {
+    return data?.offlineEnderChest?.[slotKey as number];
+  }
+  return data?.offlineInventory?.[slotKey as number];
+}
+
+function applyOfflineSlotMutation(
+  d: PlayerData,
+  mode: OfflineSlotMode,
+  slotKey: number | string,
+  serialized: SerializedItem | null,
+): void {
+  if (mode === 'equipment') {
+    const eqKey = slotKey as mc.EquipmentSlot;
+    if (serialized === null) {
+      if (d.offlineEquipment) {
+        delete d.offlineEquipment[eqKey];
+      }
+    } else {
+      d.offlineEquipment ??= {};
+      d.offlineEquipment[eqKey] = serialized;
+    }
+    d.pendingOfflineEquipmentModifications ??= {};
+    d.pendingOfflineEquipmentModifications[eqKey] = serialized;
+    d.pendingOfflineInventorySync = true;
+    return;
+  }
+
+  const numKey = slotKey as number;
+  if (mode === 'enderchest') {
+    if (serialized === null) {
+      if (d.offlineEnderChest) {
+        delete d.offlineEnderChest[numKey];
+      }
+    } else {
+      d.offlineEnderChest ??= {};
+      d.offlineEnderChest[numKey] = serialized;
+    }
+    d.pendingOfflineEnderChestModifications ??= {};
+    d.pendingOfflineEnderChestModifications[numKey] = serialized;
+    d.pendingOfflineEnderChestSync = true;
+    return;
+  }
+
+  if (serialized === null) {
+    if (d.offlineInventory) {
+      delete d.offlineInventory[numKey];
+    }
+  } else {
+    d.offlineInventory ??= {};
+    d.offlineInventory[numKey] = serialized;
+  }
+  d.pendingOfflineInventoryModifications ??= {};
+  d.pendingOfflineInventoryModifications[numKey] = serialized;
+  d.pendingOfflineInventorySync = true;
+}
 
 function canModifyTargetInventory(staff: mc.Player, targetPlayerId: string): boolean {
   if (!hasPermission(staff, 'ui.panel.admin') && !hasPermission(staff, 'cmd.clear.admin')) {
@@ -91,22 +183,8 @@ async function showSlotActionPanel(
     details.push(`§7Lore: §d${lore.join(' | ')}`);
   }
 
-  const form = new ActionFormBuilder()
-    .title(`Slot ${String(slotKey)}: ${displayName}`)
-    .body(details.join('\n'))
-    .button('§bClone Copy to My Inventory', 'textures/ui/copy', async () => {
-      const myInv = (staff.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined)
-        ?.container;
-      if (isDefined(myInv) && isDefined(currentItem)) {
-        const leftover = myInv.addItem(currentItem.clone());
-        if (isDefined(leftover)) {
-          staff.sendMessage('§cYour inventory is full.');
-        } else {
-          staff.sendMessage(`§aCloned ${displayName} x${currentItem.amount} to your inventory.`);
-        }
-      }
-      await reopenParent();
-    });
+  const form = new ActionFormBuilder().title(`Slot ${String(slotKey)}: ${displayName}`).body(details.join('\n'));
+  addCloneItemButton(form, staff, currentItem, displayName, reopenParent);
 
   if (canEdit) {
     form.button('§6Confiscate (Move to My Inventory)', 'textures/ui/icon_recipe_equipment', async () => {
@@ -273,20 +351,8 @@ async function showOfflineSlotActionPanel(
 
   const form = new ActionFormBuilder()
     .title(`Offline Slot ${String(slotKey)}: ${displayName}`)
-    .body(details.join('\n'))
-    .button('§bClone Copy to My Inventory', 'textures/ui/copy', async () => {
-      const myInv = (staff.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined)
-        ?.container;
-      if (isDefined(myInv) && isDefined(currentItem)) {
-        const leftover = myInv.addItem(currentItem.clone());
-        if (isDefined(leftover)) {
-          staff.sendMessage('§cYour inventory is full.');
-        } else {
-          staff.sendMessage(`§aCloned ${displayName} x${currentItem.amount} to your inventory.`);
-        }
-      }
-      await reopenParent();
-    });
+    .body(details.join('\n'));
+  addCloneItemButton(form, staff, currentItem, displayName, reopenParent);
 
   if (canEdit) {
     form.button('§6Confiscate (Move to My Inventory)', 'textures/ui/icon_recipe_equipment', async () => {
@@ -308,12 +374,7 @@ async function showOfflineSlotActionPanel(
 
       // Re-verify offline state to prevent duplicate confiscation
       const latestData = loadPlayerData(targetPlayerId);
-      const existingSnap =
-        mode === 'equipment'
-          ? latestData?.offlineEquipment?.[slotKey as mc.EquipmentSlot]
-          : mode === 'enderchest'
-            ? latestData?.offlineEnderChest?.[slotKey as number]
-            : latestData?.offlineInventory?.[slotKey as number];
+      const existingSnap = getOfflineSlotSnapshot(latestData, mode, slotKey);
 
       if (!isDefined(existingSnap) || JSON.stringify(existingSnap) !== JSON.stringify(rawItem)) {
         staff.sendMessage(`§cItem in slot ${String(slotKey)} was modified or already confiscated.`);
@@ -323,36 +384,7 @@ async function showOfflineSlotActionPanel(
 
       const cloned = currentItem!.clone();
       cloned.amount = existingSnap.amount;
-      updatePlayerData(targetPlayerId, (d) => {
-        if (mode === 'equipment') {
-          if (d.offlineEquipment) {
-            delete d.offlineEquipment[slotKey as mc.EquipmentSlot];
-          }
-          if (!d.pendingOfflineEquipmentModifications) {
-            d.pendingOfflineEquipmentModifications = {};
-          }
-          d.pendingOfflineEquipmentModifications[slotKey as mc.EquipmentSlot] = null;
-          d.pendingOfflineInventorySync = true;
-        } else if (mode === 'enderchest') {
-          if (d.offlineEnderChest) {
-            delete d.offlineEnderChest[slotKey as number];
-          }
-          if (!d.pendingOfflineEnderChestModifications) {
-            d.pendingOfflineEnderChestModifications = {};
-          }
-          d.pendingOfflineEnderChestModifications[slotKey as number] = null;
-          d.pendingOfflineEnderChestSync = true;
-        } else {
-          if (d.offlineInventory) {
-            delete d.offlineInventory[slotKey as number];
-          }
-          if (!d.pendingOfflineInventoryModifications) {
-            d.pendingOfflineInventoryModifications = {};
-          }
-          d.pendingOfflineInventoryModifications[slotKey as number] = null;
-          d.pendingOfflineInventorySync = true;
-        }
-      });
+      updatePlayerData(targetPlayerId, (d) => applyOfflineSlotMutation(d, mode, slotKey, null));
       myInv.addItem(cloned);
       staff.sendMessage(`§aConfiscated ${displayName} x${cloned.amount} from ${targetName}'s offline inventory.`);
       await reopenParent();
@@ -380,12 +412,7 @@ async function showOfflineSlotActionPanel(
           const parsed = Number.parseInt(res.qty, 10);
           if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= currentItem!.maxAmount) {
             const currentData = loadPlayerData(targetPlayerId);
-            const liveSnap =
-              mode === 'equipment'
-                ? currentData?.offlineEquipment?.[slotKey as mc.EquipmentSlot]
-                : mode === 'enderchest'
-                  ? currentData?.offlineEnderChest?.[slotKey as number]
-                  : currentData?.offlineInventory?.[slotKey as number];
+            const liveSnap = getOfflineSlotSnapshot(currentData, mode, slotKey);
 
             if (!isDefined(liveSnap) || liveSnap.typeId !== rawItem.typeId) {
               staff.sendMessage(`§cItem in slot ${String(slotKey)} was modified or is no longer present.`);
@@ -395,69 +422,11 @@ async function showOfflineSlotActionPanel(
 
             updatePlayerData(targetPlayerId, (d) => {
               if (parsed === 0) {
-                if (mode === 'equipment') {
-                  if (d.offlineEquipment) {
-                    delete d.offlineEquipment[slotKey as mc.EquipmentSlot];
-                  }
-                  if (!d.pendingOfflineEquipmentModifications) {
-                    d.pendingOfflineEquipmentModifications = {};
-                  }
-                  d.pendingOfflineEquipmentModifications[slotKey as mc.EquipmentSlot] = null;
-                  d.pendingOfflineInventorySync = true;
-                } else if (mode === 'enderchest') {
-                  if (d.offlineEnderChest) {
-                    delete d.offlineEnderChest[slotKey as number];
-                  }
-                  if (!d.pendingOfflineEnderChestModifications) {
-                    d.pendingOfflineEnderChestModifications = {};
-                  }
-                  d.pendingOfflineEnderChestModifications[slotKey as number] = null;
-                  d.pendingOfflineEnderChestSync = true;
-                } else {
-                  if (d.offlineInventory) {
-                    delete d.offlineInventory[slotKey as number];
-                  }
-                  if (!d.pendingOfflineInventoryModifications) {
-                    d.pendingOfflineInventoryModifications = {};
-                  }
-                  d.pendingOfflineInventoryModifications[slotKey as number] = null;
-                  d.pendingOfflineInventorySync = true;
-                }
+                applyOfflineSlotMutation(d, mode, slotKey, null);
               } else {
                 const updated = currentItem!.clone();
                 updated.amount = parsed;
-                const serialized = serializeItem(updated);
-                if (mode === 'equipment') {
-                  if (!d.offlineEquipment) {
-                    d.offlineEquipment = {};
-                  }
-                  d.offlineEquipment[slotKey as mc.EquipmentSlot] = serialized;
-                  if (!d.pendingOfflineEquipmentModifications) {
-                    d.pendingOfflineEquipmentModifications = {};
-                  }
-                  d.pendingOfflineEquipmentModifications[slotKey as mc.EquipmentSlot] = serialized;
-                  d.pendingOfflineInventorySync = true;
-                } else if (mode === 'enderchest') {
-                  if (!d.offlineEnderChest) {
-                    d.offlineEnderChest = {};
-                  }
-                  d.offlineEnderChest[slotKey as number] = serialized;
-                  if (!d.pendingOfflineEnderChestModifications) {
-                    d.pendingOfflineEnderChestModifications = {};
-                  }
-                  d.pendingOfflineEnderChestModifications[slotKey as number] = serialized;
-                  d.pendingOfflineEnderChestSync = true;
-                } else {
-                  if (!d.offlineInventory) {
-                    d.offlineInventory = {};
-                  }
-                  d.offlineInventory[slotKey as number] = serialized;
-                  if (!d.pendingOfflineInventoryModifications) {
-                    d.pendingOfflineInventoryModifications = {};
-                  }
-                  d.pendingOfflineInventoryModifications[slotKey as number] = serialized;
-                  d.pendingOfflineInventorySync = true;
-                }
+                applyOfflineSlotMutation(d, mode, slotKey, serializeItem(updated));
               }
             });
             staff.sendMessage(`§aUpdated ${displayName} quantity to ${parsed} for ${targetName}.`);
@@ -478,12 +447,7 @@ async function showOfflineSlotActionPanel(
       }
 
       const currentData = loadPlayerData(targetPlayerId);
-      const liveSnap =
-        mode === 'equipment'
-          ? currentData?.offlineEquipment?.[slotKey as mc.EquipmentSlot]
-          : mode === 'enderchest'
-            ? currentData?.offlineEnderChest?.[slotKey as number]
-            : currentData?.offlineInventory?.[slotKey as number];
+      const liveSnap = getOfflineSlotSnapshot(currentData, mode, slotKey);
 
       if (!isDefined(liveSnap) || liveSnap.typeId !== rawItem.typeId) {
         staff.sendMessage(`§cItem in slot ${String(slotKey)} was modified or is no longer present.`);
@@ -491,36 +455,7 @@ async function showOfflineSlotActionPanel(
         return;
       }
 
-      updatePlayerData(targetPlayerId, (d) => {
-        if (mode === 'equipment') {
-          if (d.offlineEquipment) {
-            delete d.offlineEquipment[slotKey as mc.EquipmentSlot];
-          }
-          if (!d.pendingOfflineEquipmentModifications) {
-            d.pendingOfflineEquipmentModifications = {};
-          }
-          d.pendingOfflineEquipmentModifications[slotKey as mc.EquipmentSlot] = null;
-          d.pendingOfflineInventorySync = true;
-        } else if (mode === 'enderchest') {
-          if (d.offlineEnderChest) {
-            delete d.offlineEnderChest[slotKey as number];
-          }
-          if (!d.pendingOfflineEnderChestModifications) {
-            d.pendingOfflineEnderChestModifications = {};
-          }
-          d.pendingOfflineEnderChestModifications[slotKey as number] = null;
-          d.pendingOfflineEnderChestSync = true;
-        } else {
-          if (d.offlineInventory) {
-            delete d.offlineInventory[slotKey as number];
-          }
-          if (!d.pendingOfflineInventoryModifications) {
-            d.pendingOfflineInventoryModifications = {};
-          }
-          d.pendingOfflineInventoryModifications[slotKey as number] = null;
-          d.pendingOfflineInventorySync = true;
-        }
-      });
+      updatePlayerData(targetPlayerId, (d) => applyOfflineSlotMutation(d, mode, slotKey, null));
       staff.sendMessage(`§aDeleted ${displayName} from ${targetName}'s offline ${mode}.`);
       await reopenParent();
     });

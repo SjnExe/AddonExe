@@ -4,6 +4,7 @@ import { playSound } from '@core/utils/index.js';
 import { errorLog } from '@core/utils/logger.js';
 import { sendMessage } from '@core/utils/messaging.js';
 import { validateModerationTarget } from '@features/moderation/punishmentManager.js';
+import { isDefined } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 import { MinecraftEffectTypes } from '@minecraft/vanilla-data';
 
@@ -99,6 +100,15 @@ interface FreezeCommandArgs {
   target?: mc.Player[];
 }
 
+function resolveFirstTargetPlayer(executor: CommandExecutor, args: FreezeCommandArgs): mc.Player | undefined {
+  const targetPlayer = args.target?.[0];
+  if (!isDefined(targetPlayer)) {
+    sendMessage('§cPlayer not found.', executor);
+    return undefined;
+  }
+  return targetPlayer;
+}
+
 const freezeCommand: CustomCommand = {
   name: 'freeze',
   description: 'Freezes a player, preventing them from moving or looking around.',
@@ -107,22 +117,8 @@ const freezeCommand: CustomCommand = {
   allowConsole: true,
   parameters: [{ name: 'target', type: 'player' }],
   execute: (executor: CommandExecutor, args: FreezeCommandArgs) => {
-    const targetPlayers = args.target;
-    if (!targetPlayers || targetPlayers.length === 0) {
-      if (executor instanceof mc.Player) {
-        sendMessage('§cPlayer not found.', executor);
-      } else {
-        executor.sendMessage('§cPlayer not found.');
-      }
-      return;
-    }
-    const targetPlayer = targetPlayers[0];
-    if (!targetPlayer) {
-      if (executor instanceof mc.Player) {
-        sendMessage('§cPlayer not found.', executor);
-      } else {
-        executor.sendMessage('§cPlayer not found.');
-      }
+    const targetPlayer = resolveFirstTargetPlayer(executor, args);
+    if (!isDefined(targetPlayer)) {
       return;
     }
     if (executor instanceof mc.Player && executor.id === targetPlayer.id) {
@@ -141,22 +137,8 @@ const unfreezeCommand: CustomCommand = {
   allowConsole: true,
   parameters: [{ name: 'target', type: 'player' }],
   execute: (executor: CommandExecutor, args: FreezeCommandArgs) => {
-    const targetPlayers = args.target;
-    if (!targetPlayers || targetPlayers.length === 0) {
-      if (executor instanceof mc.Player) {
-        sendMessage('§cPlayer not found.', executor);
-      } else {
-        executor.sendMessage('§cPlayer not found.');
-      }
-      return;
-    }
-    const targetPlayer = targetPlayers[0];
-    if (!targetPlayer) {
-      if (executor instanceof mc.Player) {
-        sendMessage('§cPlayer not found.', executor);
-      } else {
-        executor.sendMessage('§cPlayer not found.');
-      }
+    const targetPlayer = resolveFirstTargetPlayer(executor, args);
+    if (!isDefined(targetPlayer)) {
       return;
     }
     unfreezePlayer(executor, targetPlayer);
