@@ -213,6 +213,35 @@ const tpaStatusCommand: CustomCommand = {
 
 // --- Online Blocking (Selectors) ---
 
+function handleTpaBlockToggle(executor: mc.Player, args: Record<string, unknown>, block: boolean): void {
+  const config = getConfig();
+  if (!config.tpa.enabled) {
+    sendMessage(tpaDisabled, executor);
+    return;
+  }
+
+  const targetStr = args.targets as string | undefined;
+  if (isNonEmptyString(targetStr)) {
+    const targets = resolveTarget(targetStr, executor);
+    if (targets.length === 0) {
+      return sendMessage('§cPlayer not found.', executor);
+    }
+
+    for (const target of targets) {
+      if (block) {
+        addTpaBlockedPlayer(executor.id, target.id);
+        sendMessage(`§aYou have blocked ${target.name} from sending you TPA requests.`, executor);
+      } else {
+        removeTpaBlockedPlayer(executor.id, target.id);
+        sendMessage(`§aYou have unblocked ${target.name}. They can now send you TPA requests.`, executor);
+      }
+    }
+  } else {
+    setTpaRequestsDisabled(executor.id, block);
+    sendMessage(`§aYou have ${block ? 'disabled' : 'enabled'} all incoming TPA requests.`, executor);
+  }
+}
+
 const tpaStopCommand: CustomCommand = {
   name: 'tpastop',
   aliases: ['tpstop', 'tpablock', 'tpblock'],
@@ -221,31 +250,8 @@ const tpaStopCommand: CustomCommand = {
   permissionNode: 'cmd.tpastop.member',
   parameters: [{ name: 'targets', type: 'string', optional: true }],
   execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    if (!(executor instanceof mc.Player)) {
-      return;
-    }
-
-    const config = getConfig();
-    if (!config.tpa.enabled) {
-      sendMessage(tpaDisabled, executor);
-      return;
-    }
-
-    const targetStr = args.targets as string | undefined;
-
-    if (isNonEmptyString(targetStr)) {
-      const targets = resolveTarget(targetStr, executor);
-      if (targets.length === 0) {
-        return sendMessage('§cPlayer not found.', executor);
-      }
-
-      for (const target of targets) {
-        addTpaBlockedPlayer(executor.id, target.id);
-        sendMessage(`§aYou have blocked ${target.name} from sending you TPA requests.`, executor);
-      }
-    } else {
-      setTpaRequestsDisabled(executor.id, true);
-      sendMessage('§aYou have disabled all incoming TPA requests.', executor);
+    if (executor instanceof mc.Player) {
+      handleTpaBlockToggle(executor, args, true);
     }
   },
 };
@@ -258,31 +264,8 @@ const tpaStartCommand: CustomCommand = {
   permissionNode: 'cmd.tpastart.member',
   parameters: [{ name: 'targets', type: 'string', optional: true }],
   execute: (executor: CommandExecutor, args: Record<string, unknown>) => {
-    if (!(executor instanceof mc.Player)) {
-      return;
-    }
-
-    const config = getConfig();
-    if (!config.tpa.enabled) {
-      sendMessage(tpaDisabled, executor);
-      return;
-    }
-
-    const targetStr = args.targets as string | undefined;
-
-    if (isNonEmptyString(targetStr)) {
-      const targets = resolveTarget(targetStr, executor);
-      if (targets.length === 0) {
-        return sendMessage('§cPlayer not found.', executor);
-      }
-
-      for (const target of targets) {
-        removeTpaBlockedPlayer(executor.id, target.id);
-        sendMessage(`§aYou have unblocked ${target.name}. They can now send you TPA requests.`, executor);
-      }
-    } else {
-      setTpaRequestsDisabled(executor.id, false);
-      sendMessage('§aYou have enabled all incoming TPA requests.', executor);
+    if (executor instanceof mc.Player) {
+      handleTpaBlockToggle(executor, args, false);
     }
   },
 };

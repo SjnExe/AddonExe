@@ -227,20 +227,13 @@ export async function showAddHeldItemWizard(player: mc.Player): Promise<void> {
     return;
   }
 
-  const buyPrice = parseAndNormalizeShopPrice(res.buyPrice);
-  const sellPrice = parseAndNormalizeShopPrice(res.sellPrice);
-  const dailyBuyLimit = parseNonNegativeSafeInt(res.dailyBuyLimit);
-  const dailySellLimit = parseNonNegativeSafeInt(res.dailySellLimit);
-  if (!isDefined(buyPrice) || !isDefined(sellPrice)) {
-    player.sendMessage('§cInvalid prices. Enter finite numbers >= 0, or -1 to disable.');
+  const parsed = parseShopPricingInputs(player, res, () => {
     void showAddHeldItemWizard(player);
+  });
+  if (!parsed) {
     return;
   }
-  if (!isDefined(dailyBuyLimit) || !isDefined(dailySellLimit)) {
-    player.sendMessage('§cDaily limits must be non-negative whole numbers.');
-    void showAddHeldItemWizard(player);
-    return;
-  }
+  const { buyPrice, sellPrice, dailyBuyLimit, dailySellLimit } = parsed;
 
   const selectedTarget = targets.find((t) => t.option === res.target) ?? targets[0]!;
   const result = shopAdminManager.addShopItemFromHand(
@@ -561,8 +554,36 @@ export async function showShopAdminSubCategoryItemPanel(
   await form.show(player);
 }
 
+function parseShopPricingInputs(
+  player: mc.Player,
+  res: { buyPrice: string; sellPrice: string; dailyBuyLimit: string; dailySellLimit: string },
+  onInvalid: () => void,
+) {
+  const buyPrice = parseAndNormalizeShopPrice(res.buyPrice);
+  const sellPrice = parseAndNormalizeShopPrice(res.sellPrice);
+  const dailyBuyLimit = parseNonNegativeSafeInt(res.dailyBuyLimit);
+  const dailySellLimit = parseNonNegativeSafeInt(res.dailySellLimit);
+  if (!isDefined(buyPrice) || !isDefined(sellPrice)) {
+    player.sendMessage('§cInvalid prices. Enter finite numbers >= 0, or -1 to disable.');
+    onInvalid();
+    return undefined;
+  }
+  if (!isDefined(dailyBuyLimit) || !isDefined(dailySellLimit)) {
+    player.sendMessage('§cDaily limits must be non-negative whole numbers.');
+    onInvalid();
+    return undefined;
+  }
+  return { buyPrice, sellPrice, dailyBuyLimit, dailySellLimit };
+}
+
+function findShopItemEntry(categoryName: string, subCategoryName: string | undefined, itemKey: string) {
+  const shopConfig = getShopConfig();
+  const cat = shopConfig.categories[categoryName] as ShopCategory | undefined;
+  return subCategoryName ? cat?.subCategories?.[subCategoryName]?.items[itemKey] : cat?.items[itemKey];
+}
+
 /**
- * Displays quick-price, full-settings, move, and delete actions for a shop item.
+ * Displays the admin action panel for a single shop item.
  *
  * @param player Admin player.
  * @param categoryName Category identifier.
@@ -575,9 +596,7 @@ export async function showShopAdminItemActionPanel(
   subCategoryName: string | undefined,
   itemKey: string,
 ): Promise<void> {
-  const shopConfig = getShopConfig();
-  const cat = shopConfig.categories[categoryName] as ShopCategory | undefined;
-  const item = subCategoryName ? cat?.subCategories?.[subCategoryName]?.items[itemKey] : cat?.items[itemKey];
+  const item = findShopItemEntry(categoryName, subCategoryName, itemKey);
   if (!item) {
     player.sendMessage('§4Item not found.');
     returnToAdminContainer(player, categoryName, subCategoryName);
@@ -642,9 +661,7 @@ async function showQuickEditPricesPanel(
   subCategoryName: string | undefined,
   itemKey: string,
 ): Promise<void> {
-  const shopConfig = getShopConfig();
-  const cat = shopConfig.categories[categoryName] as ShopCategory | undefined;
-  const item = subCategoryName ? cat?.subCategories?.[subCategoryName]?.items[itemKey] : cat?.items[itemKey];
+  const item = findShopItemEntry(categoryName, subCategoryName, itemKey);
   if (!item) {
     returnToAdminContainer(player, categoryName, subCategoryName);
     return;
@@ -677,20 +694,13 @@ async function showQuickEditPricesPanel(
     return;
   }
 
-  const buyPrice = parseAndNormalizeShopPrice(res.buyPrice);
-  const sellPrice = parseAndNormalizeShopPrice(res.sellPrice);
-  const dailyBuyLimit = parseNonNegativeSafeInt(res.dailyBuyLimit);
-  const dailySellLimit = parseNonNegativeSafeInt(res.dailySellLimit);
-  if (!isDefined(buyPrice) || !isDefined(sellPrice)) {
-    player.sendMessage('§cInvalid prices. Enter finite numbers >= 0, or -1 to disable.');
+  const parsed = parseShopPricingInputs(player, res, () => {
     void showQuickEditPricesPanel(player, categoryName, subCategoryName, itemKey);
+  });
+  if (!parsed) {
     return;
   }
-  if (!isDefined(dailyBuyLimit) || !isDefined(dailySellLimit)) {
-    player.sendMessage('§cDaily limits must be non-negative whole numbers.');
-    void showQuickEditPricesPanel(player, categoryName, subCategoryName, itemKey);
-    return;
-  }
+  const { buyPrice, sellPrice, dailyBuyLimit, dailySellLimit } = parsed;
 
   const out = shopAdminManager.quickUpdateItemPrices(
     categoryName,
@@ -1093,9 +1103,7 @@ export async function showEditItemFormPanel(
   subCategoryName: string | undefined,
   itemKey: string,
 ): Promise<void> {
-  const shopConfig = getShopConfig();
-  const cat = shopConfig.categories[categoryName] as ShopCategory | undefined;
-  const item = subCategoryName ? cat?.subCategories?.[subCategoryName]?.items[itemKey] : cat?.items[itemKey];
+  const item = findShopItemEntry(categoryName, subCategoryName, itemKey);
 
   if (!item) {
     player.sendMessage('§4Item not found.');

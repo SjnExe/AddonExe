@@ -55,6 +55,16 @@ const containerBlockTypes = new Set<string>([
   MinecraftBlockTypes.YellowShulkerBox,
 ]);
 
+function isProtectedContainerAt(dimId: string, loc: mc.Vector3, player: mc.Player): boolean {
+  const lock = getContainerLockAt(dimId, loc);
+  const shop = getChestShopAt(dimId, loc);
+  return (
+    isDefined(getGraveAt(dimId, loc)) ||
+    (isDefined(lock) && !canAccessLockedContainer(lock, player)) ||
+    (isDefined(shop) && shop.ownerId !== player.id && !hasPermission(player, 'group.admin'))
+  );
+}
+
 /**
  * Checks whether a player possesses permission to bypass spawn and zone protection rules.
  *
@@ -211,14 +221,7 @@ export function handleBeforePlayerPlaceBlock(event: mc.PlayerPlaceBlockBeforeEve
   const placedType = event.permutationToPlace?.type?.id ?? block.typeId;
   if (placedType === MinecraftBlockTypes.Hopper) {
     const aboveLoc = { x: block.location.x, y: block.location.y + 1, z: block.location.z };
-    const dimId = player.dimension.id;
-    const aboveLock = getContainerLockAt(dimId, aboveLoc);
-    const aboveShop = getChestShopAt(dimId, aboveLoc);
-    if (
-      isDefined(getGraveAt(dimId, aboveLoc)) ||
-      (isDefined(aboveLock) && !canAccessLockedContainer(aboveLock, player)) ||
-      (isDefined(aboveShop) && aboveShop.ownerId !== player.id && !hasPermission(player, 'group.admin'))
-    ) {
+    if (isProtectedContainerAt(player.dimension.id, aboveLoc, player)) {
       event.cancel = true;
       mc.system.run(() => {
         setActionBarOverride(player, '§cCannot place a hopper beneath a protected container.', 2500);
@@ -541,13 +544,7 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
       { x: block.location.x, y: block.location.y + 2, z: block.location.z },
     ];
     for (const loc of checkLocs) {
-      const aboveLock = getContainerLockAt(dimId, loc);
-      const aboveShop = getChestShopAt(dimId, loc);
-      if (
-        isDefined(getGraveAt(dimId, loc)) ||
-        (isDefined(aboveLock) && !canAccessLockedContainer(aboveLock, player)) ||
-        (isDefined(aboveShop) && aboveShop.ownerId !== player.id && !hasPermission(player, 'group.admin'))
-      ) {
+      if (isProtectedContainerAt(dimId, loc, player)) {
         event.cancel = true;
         mc.system.run(() => {
           setActionBarOverride(player, '§cCannot place a hopper minecart beneath a protected container.', 2500);

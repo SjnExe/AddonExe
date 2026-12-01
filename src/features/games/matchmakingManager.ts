@@ -308,9 +308,41 @@ export function sendGameInvite(
 }
 
 /**
- * Accepts a pending multiplayer game invitation and schedules match startup.
+ * Finds and removes a pending incoming game invitation for `player`.
  *
- * @param player Target player accepting the invite.
+ * @param player Target player responding to the invite.
+ * @param senderName Optional sender name filter.
+ * @param gameId Optional game ID filter.
+ * @returns The consumed invitation or an error message.
+ */
+function consumeIncomingGameInvite(
+  player: mc.Player,
+  senderName?: string,
+  gameId?: string,
+): { ok: true; invite: GameInvitation } | { ok: false; message: string } {
+  const rawList = incomingInvites.get(player.id);
+  const list =
+    isDefined(rawList) && isNonEmptyString(gameId) ? rawList.filter((i) => i.gameId === gameId.toLowerCase()) : rawList;
+  if (!isDefined(list) || list.length === 0) {
+    return { ok: false, message: '§cYou have no pending game invitations.' };
+  }
+
+  const invite = isNonEmptyString(senderName)
+    ? list.find((inv) => inv.senderName.toLowerCase() === senderName.toLowerCase())
+    : list.at(-1);
+
+  if (!isDefined(invite)) {
+    return { ok: false, message: `§cNo game invitation found from ${senderName ?? 'that player'}.` };
+  }
+
+  removeInvite(invite);
+  return { ok: true, invite };
+}
+
+/**
+ * Accepts a pending game invitation.
+ *
+ * @param player Player accepting the invite.
  * @param senderName Optional sender name filter.
  * @param gameId Optional game ID filter.
  * @returns Result with success flag and feedback message.
@@ -320,22 +352,11 @@ export function acceptGameInvite(
   senderName?: string,
   gameId?: string,
 ): { success: boolean; message: string } {
-  const rawList = incomingInvites.get(player.id);
-  const list =
-    isDefined(rawList) && isNonEmptyString(gameId) ? rawList.filter((i) => i.gameId === gameId.toLowerCase()) : rawList;
-  if (!isDefined(list) || list.length === 0) {
-    return { success: false, message: '§cYou have no pending game invitations.' };
+  const consumed = consumeIncomingGameInvite(player, senderName, gameId);
+  if (!consumed.ok) {
+    return { success: false, message: consumed.message };
   }
-
-  const invite = isNonEmptyString(senderName)
-    ? list.find((inv) => inv.senderName.toLowerCase() === senderName.toLowerCase())
-    : list.at(-1);
-
-  if (!isDefined(invite)) {
-    return { success: false, message: `§cNo game invitation found from ${senderName ?? 'that player'}.` };
-  }
-
-  removeInvite(invite);
+  const { invite } = consumed;
 
   const sender = getPlayerFromCache(invite.senderId);
   if (!isDefined(sender) || !sender.isValid) {
@@ -396,27 +417,24 @@ export function acceptGameInvite(
   return { success: true, message: '' };
 }
 
+/**
+ * Declines a pending game invitation.
+ *
+ * @param player Player declining the invite.
+ * @param senderName Optional sender name filter.
+ * @param gameId Optional game ID filter.
+ * @returns Result with success flag and feedback message.
+ */
 export function denyGameInvite(
   player: mc.Player,
   senderName?: string,
   gameId?: string,
 ): { success: boolean; message: string } {
-  const rawList = incomingInvites.get(player.id);
-  const list =
-    isDefined(rawList) && isNonEmptyString(gameId) ? rawList.filter((i) => i.gameId === gameId.toLowerCase()) : rawList;
-  if (!isDefined(list) || list.length === 0) {
-    return { success: false, message: '§cYou have no pending game invitations.' };
+  const consumed = consumeIncomingGameInvite(player, senderName, gameId);
+  if (!consumed.ok) {
+    return { success: false, message: consumed.message };
   }
-
-  const invite = isNonEmptyString(senderName)
-    ? list.find((inv) => inv.senderName.toLowerCase() === senderName.toLowerCase())
-    : list.at(-1);
-
-  if (!isDefined(invite)) {
-    return { success: false, message: `§cNo game invitation found from ${senderName ?? 'that player'}.` };
-  }
-
-  removeInvite(invite);
+  const { invite } = consumed;
 
   const sender = getPlayerFromCache(invite.senderId);
   if (isDefined(sender)) {

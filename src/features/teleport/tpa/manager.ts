@@ -192,19 +192,18 @@ export function createRequest(sourcePlayer: mc.Player, targetPlayer: mc.Player, 
     autoAccept = true;
   }
 
+  outgoingRequests.set(sourcePlayer.id, request);
+  if (!incomingRequests.has(targetPlayer.id)) {
+    incomingRequests.set(targetPlayer.id, []);
+  }
+  incomingRequests.get(targetPlayer.id)!.push(request);
+
   if (autoAccept) {
     // Immediate Teleport logic
     // We reuse the teleport logic from acceptRequest but bypass the warmup?
     // Usually auto-accept still triggers warmup or instant?
     // Let's assume Instant or Short Warmup. Standard implementation is bypass manual accept step.
     // We will call acceptRequest immediately on behalf of the target.
-
-    outgoingRequests.set(sourcePlayer.id, request);
-    if (!incomingRequests.has(targetPlayer.id)) {
-      incomingRequests.set(targetPlayer.id, []);
-    }
-    incomingRequests.get(targetPlayer.id)!.push(request);
-
     acceptRequest(targetPlayer, sourcePlayer.name);
 
     return {
@@ -213,12 +212,6 @@ export function createRequest(sourcePlayer: mc.Player, targetPlayer: mc.Player, 
       autoAccepted: true,
     };
   }
-
-  outgoingRequests.set(sourcePlayer.id, request);
-  if (!incomingRequests.has(targetPlayer.id)) {
-    incomingRequests.set(targetPlayer.id, []);
-  }
-  incomingRequests.get(targetPlayer.id)!.push(request);
 
   return { success: true, message: 'TPA request sent.' };
 }
@@ -238,6 +231,24 @@ export function getOutgoingRequest(player: mc.Player): TpaRequest | undefined {
   return outgoingRequests.get(player.id);
 }
 
+function findIncomingRequestOrNotify(
+  player: mc.Player,
+  sourcePlayerName: string | undefined,
+  requireOnline: boolean,
+  emptyMessage: string,
+): TpaRequest | undefined {
+  const request = _findIncomingRequest(player.id, sourcePlayerName, requireOnline);
+  if (!isDefined(request)) {
+    player.sendMessage(
+      isNonEmptyString(sourcePlayerName)
+        ? `§cYou have no incoming TPA request from ${sourcePlayerName}.`
+        : emptyMessage,
+    );
+    return undefined;
+  }
+  return request;
+}
+
 /**
  * Accepts an incoming TPA/TPAHere request for `player`.
  *
@@ -245,13 +256,13 @@ export function getOutgoingRequest(player: mc.Player): TpaRequest | undefined {
  * @param sourcePlayerName Optional requester name filter.
  */
 export function acceptRequest(player: mc.Player, sourcePlayerName?: string) {
-  const request = _findIncomingRequest(player.id, sourcePlayerName, true);
+  const request = findIncomingRequestOrNotify(
+    player,
+    sourcePlayerName,
+    true,
+    '§cYou have no pending TPA requests from online players.',
+  );
   if (!isDefined(request)) {
-    if (isNonEmptyString(sourcePlayerName)) {
-      player.sendMessage(`§cYou have no incoming TPA request from ${sourcePlayerName}.`);
-    } else {
-      player.sendMessage('§cYou have no pending TPA requests from online players.');
-    }
     return;
   }
 
@@ -330,14 +341,15 @@ export function acceptRequest(player: mc.Player, sourcePlayerName?: string) {
   }
 }
 
+/**
+ * Denies an incoming TPA/TPAHere request for `player`.
+ *
+ * @param player Player denying the request.
+ * @param sourcePlayerName Optional requester name filter.
+ */
 export function denyRequest(player: mc.Player, sourcePlayerName?: string) {
-  const request = _findIncomingRequest(player.id, sourcePlayerName);
+  const request = findIncomingRequestOrNotify(player, sourcePlayerName, false, '§cYou have no pending TPA requests.');
   if (!isDefined(request)) {
-    if (isNonEmptyString(sourcePlayerName)) {
-      player.sendMessage(`§cYou have no incoming TPA request from ${sourcePlayerName}.`);
-    } else {
-      player.sendMessage('§cYou have no pending TPA requests.');
-    }
     return;
   }
   const sourcePlayer = getPlayerFromCache(request.sourcePlayerId);

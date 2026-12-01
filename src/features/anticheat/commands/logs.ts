@@ -82,6 +82,83 @@ async function showPunishmentFilter(player: mc.Player) {
   await showPunishmentLogs(player, 1, nameQuery, typeFilter);
 }
 
+interface PaginatedLogOptions<T> {
+  logs: T[];
+  titlePrefix: string;
+  emptyBody: string;
+  detailTitle: string;
+  formatButton: (log: T) => string;
+  formatDetail: (log: T) => string;
+  onBackToFilter: () => Promise<void>;
+}
+
+async function showPaginatedLogs<T>(player: mc.Player, options: PaginatedLogOptions<T>, initialPage = 1) {
+  const perPage = 10;
+  const maxPage = Math.ceil(options.logs.length / perPage) || 1;
+  let page = Math.max(1, Math.min(initialPage, maxPage));
+
+  while (true) {
+    const form = new ActionFormBuilder().title(`${options.titlePrefix} (${page}/${maxPage})`);
+    const slice = options.logs.slice((page - 1) * perPage, page * perPage);
+
+    if (slice.length === 0) {
+      form.body(options.emptyBody);
+    } else {
+      for (const log of slice) {
+        form.button(options.formatButton(log));
+      }
+    }
+
+    const hasPrev = page > 1;
+    const hasNext = page < maxPage;
+    if (hasPrev) {
+      form.button('Previous');
+    }
+    if (hasNext) {
+      form.button('Next');
+    }
+    form.button('Back to Filter');
+
+    const response = await form.show(player, { wait: true });
+    if (!isDefined(response) || response.canceled) {
+      return showLogsMenu(player);
+    }
+
+    const selection = (response as ActionFormResponse).selection;
+    if (!isDefined(selection)) {
+      return;
+    }
+
+    if (selection < slice.length) {
+      const log = slice[selection];
+      if (!isDefined(log)) {
+        return;
+      }
+      const detailForm = new ActionFormBuilder()
+        .title(options.detailTitle)
+        .body(options.formatDetail(log))
+        .button('Back');
+      await detailForm.show(player, { wait: true });
+      continue;
+    }
+
+    let index = slice.length;
+    if (hasPrev) {
+      if (selection === index) {
+        page--;
+        continue;
+      }
+      index++;
+    }
+    if (hasNext && selection === index) {
+      page++;
+      continue;
+    }
+
+    return options.onBackToFilter();
+  }
+}
+
 async function showPunishmentLogs(player: mc.Player, page: number, nameQuery?: string, typeFilter?: string) {
   let logs = getPunishmentLogs().toSorted((a: PunishmentLog, b: PunishmentLog) => b.timestamp - a.timestamp);
 
@@ -94,74 +171,20 @@ async function showPunishmentLogs(player: mc.Player, page: number, nameQuery?: s
     logs = logs.filter((l) => l.type.toLowerCase() === typeFilter);
   }
 
-  const perPage = 10;
-  const maxPage = Math.ceil(logs.length / perPage) || 1;
-  page = Math.max(1, Math.min(page, maxPage));
-
-  const form = new ActionFormBuilder().title(`Punishments (${page}/${maxPage})`);
-  const slice = logs.slice((page - 1) * perPage, page * perPage);
-
-  if (slice.length === 0) {
-    form.body('No logs match your criteria.');
-  } else {
-    for (const log of slice) {
-      const date = new Date(log.timestamp).toLocaleString();
-      form.button(`${log.playerName} - ${log.type}\n${date}`);
-    }
-  }
-
-  if (page > 1) {
-    form.button('Previous');
-  }
-  if (page < maxPage) {
-    form.button('Next');
-  }
-  form.button('Back to Filter');
-
-  const response = await form.show(player, { wait: true });
-  if (!isDefined(response) || response.canceled) {
-    return showLogsMenu(player);
-  }
-
-  const selection = (response as ActionFormResponse).selection;
-  if (!isDefined(selection)) {
-    return;
-  }
-
-  const hasPrev = page > 1;
-  const hasNext = page < maxPage;
-  let index = 0;
-
-  if (selection < slice.length) {
-    const log = slice[selection];
-
-    if (!isDefined(log)) {
-      return;
-    }
-    const detail = `Player: ${log.playerName}\nType: ${log.type}\nReason: ${log.reason}\nAdmin: ${log.adminName}\nDate: ${new Date(log.timestamp).toLocaleString()}\nDuration: ${(isNonEmptyString(log.duration) ? log.duration : undefined) ?? 'N/A'}`;
-    const detailForm = new ActionFormBuilder().title('Log Detail').body(detail).button('Back');
-    await detailForm.show(player, { wait: true });
-    await showPunishmentLogs(player, page, nameQuery, typeFilter);
-    return;
-  }
-  index += slice.length;
-
-  if (hasPrev) {
-    if (selection === index) {
-      await showPunishmentLogs(player, page - 1, nameQuery, typeFilter);
-      return;
-    }
-    index++;
-  }
-
-  if (hasNext) {
-    if (selection === index) {
-      await showPunishmentLogs(player, page + 1, nameQuery, typeFilter);
-      return;
-    }
-  }
-
-  await showPunishmentFilter(player);
+  await showPaginatedLogs(
+    player,
+    {
+      logs,
+      titlePrefix: 'Punishments',
+      emptyBody: 'No logs match your criteria.',
+      detailTitle: 'Log Detail',
+      formatButton: (log) => `${log.playerName} - ${log.type}\n${new Date(log.timestamp).toLocaleString()}`,
+      formatDetail: (log) =>
+        `Player: ${log.playerName}\nType: ${log.type}\nReason: ${log.reason}\nAdmin: ${log.adminName}\nDate: ${new Date(log.timestamp).toLocaleString()}\nDuration: ${(isNonEmptyString(log.duration) ? log.duration : undefined) ?? 'N/A'}`,
+      onBackToFilter: () => showPunishmentFilter(player),
+    },
+    page,
+  );
 }
 
 // --- Flags ---
@@ -187,74 +210,21 @@ async function showFlagLogs(player: mc.Player, page: number, nameQuery?: string)
     logs = logs.filter((l) => l.playerName.toLowerCase().includes(q));
   }
 
-  const perPage = 10;
-  const maxPage = Math.ceil(logs.length / perPage) || 1;
-  page = Math.max(1, Math.min(page, maxPage));
-
-  const form = new ActionFormBuilder().title(`Flag Logs (${page}/${maxPage})`);
-  const slice = logs.slice((page - 1) * perPage, page * perPage);
-
-  if (slice.length === 0) {
-    form.body('No logs match your criteria.');
-  } else {
-    for (const log of slice) {
-      const date = new Date(log.timestamp).toLocaleTimeString();
-      form.button(`${log.playerName} - ${log.checkName} (VL: ${log.vl})\n${date}`);
-    }
-  }
-
-  if (page > 1) {
-    form.button('Previous');
-  }
-  if (page < maxPage) {
-    form.button('Next');
-  }
-  form.button('Back to Filter');
-
-  const response = await form.show(player, { wait: true });
-  if (!isDefined(response) || response.canceled) {
-    return showLogsMenu(player);
-  }
-
-  const selection = (response as ActionFormResponse).selection;
-  if (!isDefined(selection)) {
-    return;
-  }
-
-  const hasPrev = page > 1;
-  const hasNext = page < maxPage;
-  let index = 0;
-
-  if (selection < slice.length) {
-    const log = slice[selection];
-
-    if (!isDefined(log)) {
-      return;
-    }
-    const detail = `Player: ${log.playerName}\nCheck: ${log.checkName}\nVL: ${log.vl}\nDetails: ${log.details}\nTime: ${new Date(log.timestamp).toLocaleString()}`;
-    const detailForm = new ActionFormBuilder().title('Flag Detail').body(detail).button('Back');
-    await detailForm.show(player, { wait: true });
-    await showFlagLogs(player, page, nameQuery);
-    return;
-  }
-  index += slice.length;
-
-  if (hasPrev) {
-    if (selection === index) {
-      await showFlagLogs(player, page - 1, nameQuery);
-      return;
-    }
-    index++;
-  }
-
-  if (hasNext) {
-    if (selection === index) {
-      await showFlagLogs(player, page + 1, nameQuery);
-      return;
-    }
-  }
-
-  await showFlagFilter(player);
+  await showPaginatedLogs(
+    player,
+    {
+      logs,
+      titlePrefix: 'Flag Logs',
+      emptyBody: 'No logs match your criteria.',
+      detailTitle: 'Flag Detail',
+      formatButton: (log) =>
+        `${log.playerName} - ${log.checkName} (VL: ${log.vl})\n${new Date(log.timestamp).toLocaleTimeString()}`,
+      formatDetail: (log) =>
+        `Player: ${log.playerName}\nCheck: ${log.checkName}\nVL: ${log.vl}\nDetails: ${log.details}\nTime: ${new Date(log.timestamp).toLocaleString()}`,
+      onBackToFilter: () => showFlagFilter(player),
+    },
+    page,
+  );
 }
 
 // --- Chat ---
@@ -308,75 +278,23 @@ async function showChatLogs(player: mc.Player, page: number, date: string, nameQ
     logs = logs.filter((l) => l.message.toLowerCase().includes(k));
   }
 
-  const perPage = 10;
-  const maxPage = Math.ceil(logs.length / perPage) || 1;
-  page = Math.max(1, Math.min(page, maxPage));
-
-  const form = new ActionFormBuilder().title(`Chat: ${date} (${page}/${maxPage})`);
-  const slice = logs.slice((page - 1) * perPage, page * perPage);
-
-  if (slice.length === 0) {
-    form.body('No chat logs match your criteria.');
-  } else {
-    for (const log of slice) {
-      const dateStr = new Date(log.timestamp).toLocaleTimeString();
-      const msg = log.message.length > 20 ? log.message.slice(0, 20) + '...' : log.message;
-      form.button(`${log.playerName}: ${msg}\n${dateStr}`);
-    }
-  }
-
-  if (page > 1) {
-    form.button('Previous');
-  }
-  if (page < maxPage) {
-    form.button('Next');
-  }
-  form.button('Back to Filter');
-
-  const response = await form.show(player, { wait: true });
-  if (!isDefined(response) || response.canceled) {
-    return showLogsMenu(player);
-  }
-
-  const selection = (response as ActionFormResponse).selection;
-  if (!isDefined(selection)) {
-    return;
-  }
-
-  const hasPrev = page > 1;
-  const hasNext = page < maxPage;
-  let index = 0;
-
-  if (selection < slice.length) {
-    const log = slice[selection];
-
-    if (!isDefined(log)) {
-      return;
-    }
-    const detail = `Player: ${log.playerName}\nRank: ${(isNonEmptyString(log.rank) ? log.rank : undefined) ?? 'Default'}\nTime: ${new Date(log.timestamp).toLocaleString()}\n\nMessage:\n${log.message}`;
-    const detailForm = new ActionFormBuilder().title('Chat Detail').body(detail).button('Back');
-    await detailForm.show(player, { wait: true });
-    await showChatLogs(player, page, date, nameQuery, keyword);
-    return;
-  }
-  index += slice.length;
-
-  if (hasPrev) {
-    if (selection === index) {
-      await showChatLogs(player, page - 1, date, nameQuery, keyword);
-      return;
-    }
-    index++;
-  }
-
-  if (hasNext) {
-    if (selection === index) {
-      await showChatLogs(player, page + 1, date, nameQuery, keyword);
-      return;
-    }
-  }
-
-  await showChatFilter(player);
+  await showPaginatedLogs(
+    player,
+    {
+      logs,
+      titlePrefix: `Chat: ${date}`,
+      emptyBody: 'No chat logs match your criteria.',
+      detailTitle: 'Chat Detail',
+      formatButton: (log) => {
+        const msg = log.message.length > 20 ? log.message.slice(0, 20) + '...' : log.message;
+        return `${log.playerName}: ${msg}\n${new Date(log.timestamp).toLocaleTimeString()}`;
+      },
+      formatDetail: (log) =>
+        `Player: ${log.playerName}\nRank: ${(isNonEmptyString(log.rank) ? log.rank : undefined) ?? 'Default'}\nTime: ${new Date(log.timestamp).toLocaleString()}\n\nMessage:\n${log.message}`,
+      onBackToFilter: () => showChatFilter(player),
+    },
+    page,
+  );
 }
 
 async function showLogSettings(player: mc.Player) {

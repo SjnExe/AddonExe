@@ -149,8 +149,25 @@ export async function showTeamMembersPanel(player: mc.Player, page: number = 1):
   await form.show(player);
 }
 
+async function runTeamOwnerAction(
+  player: mc.Player,
+  teamId: number,
+  action: (latestTeam: NonNullable<ReturnType<typeof teamManager.getTeamByPlayer>>) => Promise<void>,
+): Promise<void> {
+  if (!player.isValid) {
+    return;
+  }
+  const latestTeam = teamManager.getTeamByPlayer(player.id);
+  if (!latestTeam || latestTeam.id !== teamId || latestTeam.ownerId !== player.id) {
+    player.sendMessage('§cYou are no longer the owner of this team.');
+    await showTeamMainPanel(player);
+    return;
+  }
+  await action(latestTeam);
+}
+
 /**
- * Displays management actions for a specific team member.
+ * Displays the member action menu for a team admin or owner.
  *
  * @param player Viewing team admin or owner.
  * @param targetId Target member player ID.
@@ -175,33 +192,19 @@ export async function showTeamMemberActionPanel(
   if (isOwner) {
     if (isTargetAdmin) {
       form.button('Demote to Member', 'textures/ui/cancel', async () => {
-        if (!player.isValid) {
-          return;
-        }
-        const latestTeam = teamManager.getTeamByPlayer(player.id);
-        if (!latestTeam || latestTeam.id !== team.id || latestTeam.ownerId !== player.id) {
-          player.sendMessage('§cYou are no longer the owner of this team.');
-          await showTeamMainPanel(player);
-          return;
-        }
-        const res = teamManager.demoteMember(latestTeam.id, targetId);
-        player.sendMessage(res.message ?? '§aDemoted member.');
-        await showTeamMembersPanel(player, 1);
+        await runTeamOwnerAction(player, team.id, async (latestTeam) => {
+          const res = teamManager.demoteMember(latestTeam.id, targetId);
+          player.sendMessage(res.message ?? '§aDemoted member.');
+          await showTeamMembersPanel(player, 1);
+        });
       });
     } else {
       form.button('Promote to Team Admin', 'textures/ui/color_plus', async () => {
-        if (!player.isValid) {
-          return;
-        }
-        const latestTeam = teamManager.getTeamByPlayer(player.id);
-        if (!latestTeam || latestTeam.id !== team.id || latestTeam.ownerId !== player.id) {
-          player.sendMessage('§cYou are no longer the owner of this team.');
-          await showTeamMainPanel(player);
-          return;
-        }
-        const res = teamManager.promoteMember(latestTeam.id, targetId);
-        player.sendMessage(res.message ?? '§aPromoted member.');
-        await showTeamMembersPanel(player, 1);
+        await runTeamOwnerAction(player, team.id, async (latestTeam) => {
+          const res = teamManager.promoteMember(latestTeam.id, targetId);
+          player.sendMessage(res.message ?? '§aPromoted member.');
+          await showTeamMembersPanel(player, 1);
+        });
       });
     }
 
@@ -210,18 +213,11 @@ export async function showTeamMemberActionPanel(
         title: 'Transfer Team Ownership',
         body: `Are you sure you want to transfer ownership of ${team.name}§r to ${targetName}?`,
         onConfirm: async () => {
-          if (!player.isValid) {
-            return;
-          }
-          const latestTeam = teamManager.getTeamByPlayer(player.id);
-          if (!latestTeam || latestTeam.id !== team.id || latestTeam.ownerId !== player.id) {
-            player.sendMessage('§cYou are no longer the owner of this team.');
+          await runTeamOwnerAction(player, team.id, async (latestTeam) => {
+            const res = teamManager.transferOwnership(latestTeam.id, targetId);
+            player.sendMessage(res.message ?? '§aOwnership transferred.');
             await showTeamMainPanel(player);
-            return;
-          }
-          const res = teamManager.transferOwnership(latestTeam.id, targetId);
-          player.sendMessage(res.message ?? '§aOwnership transferred.');
-          await showTeamMainPanel(player);
+          });
         },
         onCancel: async () => {
           if (!player.isValid) {
@@ -298,18 +294,11 @@ export async function showTeamManagePanel(player: mc.Player): Promise<void> {
         body: `Are you sure you want to permanently delete team '${team.name}§r'?`,
         confirmButtonText: '§4Disband',
         onConfirm: async () => {
-          if (!player.isValid) {
-            return;
-          }
-          const latestTeam = teamManager.getTeamByPlayer(player.id);
-          if (!latestTeam || latestTeam.id !== team.id || latestTeam.ownerId !== player.id) {
-            player.sendMessage('§cYou are no longer the owner of this team.');
+          await runTeamOwnerAction(player, team.id, async (latestTeam) => {
+            teamManager.deleteTeam(latestTeam.id);
+            player.sendMessage('§aTeam disbanded.');
             await showTeamMainPanel(player);
-            return;
-          }
-          teamManager.deleteTeam(latestTeam.id);
-          player.sendMessage('§aTeam disbanded.');
-          await showTeamMainPanel(player);
+          });
         },
         onCancel: async () => {
           if (!player.isValid) {
@@ -554,21 +543,23 @@ export async function showTeamCreatePanel(player: mc.Player): Promise<void> {
   await showTeamMainPanel(player);
 }
 
-/**
- * Displays the modal to deposit currency into the team bank.
- *
- * @param player The depositing team member.
- * @returns Promise resolving when the modal completes.
- */
-export async function showTeamDepositPanel(player: mc.Player): Promise<void> {
+async function showTeamBankAmountPanel(player: mc.Player, mode: 'deposit' | 'withdraw'): Promise<void> {
   const team = teamManager.getTeamByPlayer(player.id);
-  if (!team) {
+  if (!team || (mode === 'withdraw' && team.ownerId !== player.id)) {
     return;
   }
 
-  const modal = new CustomFormBuilder<{ amount: string }>('Deposit Money')
-    .textField('amount', 'Amount', '1000', '1000')
-    .submitButton('Deposit');
+  const isDeposit = mode === 'deposit';
+  const modal = new CustomFormBuilder<{ amount: string }>(
+    isDeposit ? 'Deposit Money' : `Withdraw (Bank: ${formatCurrency(team.balance)})`,
+  )
+    .textField(
+      'amount',
+      isDeposit ? 'Amount' : 'Amount to Withdraw',
+      isDeposit ? '1000' : '100',
+      isDeposit ? '1000' : String(team.balance),
+    )
+    .submitButton(isDeposit ? 'Deposit' : 'Withdraw');
 
   const res = await modal.show(player);
   if (!player.isValid) {
@@ -577,13 +568,31 @@ export async function showTeamDepositPanel(player: mc.Player): Promise<void> {
   if (res && isNonEmptyString(res.amount)) {
     const amount = Number.parseFloat(res.amount);
     if (Number.isFinite(amount) && amount > 0) {
-      const depositRes = teamManager.depositToTeam(player, amount);
-      player.sendMessage(depositRes.message ?? (depositRes.success ? '§aDeposit successful.' : '§cDeposit failed.'));
+      const bankRes = isDeposit
+        ? teamManager.depositToTeam(player, amount)
+        : teamManager.withdrawFromTeam(player, amount);
+      const fallback = bankRes.success
+        ? isDeposit
+          ? '§aDeposit successful.'
+          : '§aWithdrawal successful.'
+        : isDeposit
+          ? '§cDeposit failed.'
+          : '§cWithdrawal failed.';
+      player.sendMessage(bankRes.message ?? fallback);
     } else {
       player.sendMessage('§cInvalid amount.');
     }
   }
   await showTeamMainPanel(player);
+}
+
+/**
+ * Displays the modal to deposit currency into the team bank.
+ *
+ * @param player The team member depositing funds.
+ */
+export async function showTeamDepositPanel(player: mc.Player): Promise<void> {
+  await showTeamBankAmountPanel(player, 'deposit');
 }
 
 /**
@@ -593,31 +602,7 @@ export async function showTeamDepositPanel(player: mc.Player): Promise<void> {
  * @returns Promise resolving when the modal completes.
  */
 export async function showTeamWithdrawPanel(player: mc.Player): Promise<void> {
-  const team = teamManager.getTeamByPlayer(player.id);
-  if (!team || team.ownerId !== player.id) {
-    return;
-  }
-
-  const modal = new CustomFormBuilder<{ amount: string }>(`Withdraw (Bank: ${formatCurrency(team.balance)})`)
-    .textField('amount', 'Amount to Withdraw', '100', String(team.balance))
-    .submitButton('Withdraw');
-
-  const res = await modal.show(player);
-  if (!player.isValid) {
-    return;
-  }
-  if (res && isNonEmptyString(res.amount)) {
-    const amount = Number.parseFloat(res.amount);
-    if (Number.isFinite(amount) && amount > 0) {
-      const withdrawRes = teamManager.withdrawFromTeam(player, amount);
-      player.sendMessage(
-        withdrawRes.message ?? (withdrawRes.success ? '§aWithdrawal successful.' : '§cWithdrawal failed.'),
-      );
-    } else {
-      player.sendMessage('§cInvalid amount.');
-    }
-  }
-  await showTeamMainPanel(player);
+  await showTeamBankAmountPanel(player, 'withdraw');
 }
 
 export async function showTeamJoinPanel(player: mc.Player): Promise<void> {
