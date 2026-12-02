@@ -21,15 +21,28 @@ function persistEscrows(): boolean {
   return storage.save([...activeEscrows.values()]);
 }
 
-export function recordEscrow(entry: EscrowEntry): void {
+/**
+ * Records an active escrow entry and persists the escrow ledger.
+ *
+ * @param entry Escrow entry to record.
+ * @returns True if persisted successfully, false otherwise.
+ */
+export function recordEscrow(entry: EscrowEntry): boolean {
   activeEscrows.set(entry.id, entry);
-  persistEscrows();
+  return persistEscrows();
 }
 
-export function releaseEscrow(id: string): void {
+/**
+ * Releases an active escrow entry by ID and persists the updated ledger.
+ *
+ * @param id Escrow identifier to release.
+ * @returns True if persisted (or not present), false on save failure.
+ */
+export function releaseEscrow(id: string): boolean {
   if (activeEscrows.delete(id)) {
-    persistEscrows();
+    return persistEscrows();
   }
+  return true;
 }
 
 /** Recovers and refunds any interrupted trade or wager escrows persisted from the previous session. */

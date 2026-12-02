@@ -1,7 +1,7 @@
 import { getConfig } from '@core/config/configManager.js';
 import { getEconomyConfig } from '@core/config/configurations.js';
 import { SerializedItem, serializeItem } from '@core/data/itemSerializer.js';
-import { getAllPlayersFromCache, getPlayerFromCache } from '@core/data/playerCache.js';
+import { findPlayerByName, getAllPlayersFromCache, getPlayerFromCache } from '@core/data/playerCache.js';
 import { StorageManager } from '@core/data/storageManager.js';
 import { hasPermission, invalidatePlayerPermissionCache } from '@core/permissions/permissionEngine.js';
 import { calculateTaxWithPolicy, formatCurrency } from '@core/utils/economy.js';
@@ -12,9 +12,6 @@ import * as mc from '@minecraft/server';
 import { EntityComponentTypes } from '@minecraft/server';
 
 const playerPropertyPrefix = 'exe:player.';
-// Legacy keys (kept for migration)
-const playerNameIdMapKey = 'exe:playerNameIdMap';
-const playerIdNameMapKey = 'exe:playerIdNameMap';
 
 // Sharded keys
 const playerNameIdMapShardPrefix = 'exe:nameIdMap_';
@@ -137,39 +134,44 @@ const playerIdNameMap = new Map<string, string>();
 /** A flag indicating that the name-to-ID map has changed and needs to be saved. */
 export let isNameIdMapDirty = false;
 
-/** Defines the default structure and values for a new player. */
-const defaultPlayerData: Omit<PlayerData, 'name' | 'homes' | 'kitCooldowns' | 'tpaBlockedPlayerIds'> = {
-  ranks: ['member'],
-  rankId: 'member',
-  balance: 0,
-  xrayNotificationsEnabled: false,
-  lastDeathLocation: undefined,
-  lastLocation: undefined,
-  deathNotificationSent: true,
-  tpaRequestsDisabled: false,
-  gameInvitesDisabled: false,
-  gameInviteBlockedPlayerIds: [],
-  announcementsMuted: false,
-  wordleNotificationsMuted: false,
-  teamId: undefined,
-  teamSettings: { autoTpAccept: false },
-  pendingInvites: [],
-  kills: 0,
-  deaths: 0,
-  killStreak: 0,
-  totalPlayTime: 0,
-  sidebarVisible: true,
-  sidebarLayout: 'default',
-  mailbox: [],
-  lastDailyClaim: 0,
-  dailyStreak: 0,
-  claimedPlaytimeMilestones: [],
-  starterKitClaimed: false,
-  isVanished: false,
-  friends: [],
-  friendRequests: [],
-  friendSettings: { autoTpAccept: false },
-};
+/** Creates a fresh default PlayerData object with isolated mutable collections. */
+function createDefaultPlayerData(): Omit<PlayerData, 'name'> {
+  return {
+    ranks: ['member'],
+    rankId: 'member',
+    homes: {},
+    balance: 0,
+    kitCooldowns: {},
+    xrayNotificationsEnabled: false,
+    lastDeathLocation: undefined,
+    lastLocation: undefined,
+    deathNotificationSent: true,
+    tpaRequestsDisabled: false,
+    tpaBlockedPlayerIds: [],
+    gameInvitesDisabled: false,
+    gameInviteBlockedPlayerIds: [],
+    announcementsMuted: false,
+    wordleNotificationsMuted: false,
+    teamId: undefined,
+    teamSettings: { autoTpAccept: false },
+    pendingInvites: [],
+    kills: 0,
+    deaths: 0,
+    killStreak: 0,
+    totalPlayTime: 0,
+    sidebarVisible: true,
+    sidebarLayout: 'default',
+    mailbox: [],
+    lastDailyClaim: 0,
+    dailyStreak: 0,
+    claimedPlaytimeMilestones: [],
+    starterKitClaimed: false,
+    isVanished: false,
+    friends: [],
+    friendRequests: [],
+    friendSettings: { autoTpAccept: false },
+  };
+}
 
 // --- Generic Data Handling ---
 
@@ -196,10 +198,14 @@ export function updatePlayerData(playerId: string, modificationCallback: (pData:
       pData.needsSave = true; // Mark as dirty for auto-save
       return true;
     }
-    // For offline players, save immediately and remove from cache to prevent memory leaks
+    // For offline players, save immediately and remove from cache on success to prevent memory leaks
     activePlayerData.set(playerId, pData);
     const saved = savePlayerData(playerId);
-    activePlayerData.delete(playerId);
+    if (saved) {
+      activePlayerData.delete(playerId);
+    } else {
+      pData.needsSave = true;
+    }
     return saved;
   }
   errorLog(`[PlayerDataManager] Failed to update data for player ${playerId}: Not found.`);
@@ -236,12 +242,8 @@ function saveShardedMap(map: Map<string, string>, prefix: string) {
   }
 }
 
-/**
- * Helper to load a map from either a legacy single property or multiple shards. Returns true if migration from legacy
- * occurred.
- */
-function loadShardedMap(map: Map<string, string>, _legacyKey: string, shardPrefix: string): boolean {
-  const migrated = false;
+/** Helper to load a map from multiple dynamic property shards. */
+function loadShardedMap(map: Map<string, string>, shardPrefix: string): void {
   let i = 0;
   const world = mc.world;
   for (;;) {
@@ -262,7 +264,6 @@ function loadShardedMap(map: Map<string, string>, _legacyKey: string, shardPrefi
     }
     i++;
   }
-  return migrated;
 }
 
 /** Saves the player name-to-ID map to a dynamic property. */
@@ -279,10 +280,11 @@ export function saveNameIdMap() {
   }
 }
 
+/** Loads the player name-to-ID and ID-to-name maps from sharded dynamic properties. */
 export function loadNameIdMap() {
   try {
-    loadShardedMap(playerNameIdMap, playerNameIdMapKey, playerNameIdMapShardPrefix);
-    loadShardedMap(playerIdNameMap, playerIdNameMapKey, playerIdNameMapShardPrefix);
+    loadShardedMap(playerNameIdMap, playerNameIdMapShardPrefix);
+    loadShardedMap(playerIdNameMap, playerIdNameMapShardPrefix);
 
     debugLog(`[PlayerDataManager] Loaded maps. Name->ID: ${playerNameIdMap.size}, ID->Name: ${playerIdNameMap.size}`);
   } catch (error: unknown) {
@@ -427,13 +429,10 @@ export function loadPlayerData(playerId: string): PlayerData | undefined {
     const loadedData = storage.load<Partial<PlayerData>>();
 
     if (isDefined(loadedData)) {
-      // Merge with defaults to ensure all properties exist
+      // Merge with fresh defaults to ensure all properties exist without sharing mutable references
       const playerData: PlayerData = {
         name: 'Unknown', // Placeholder, will be updated by getOrCreate
-        homes: {},
-        kitCooldowns: {},
-        tpaBlockedPlayerIds: [],
-        ...defaultPlayerData,
+        ...createDefaultPlayerData(),
         ...loadedData,
       };
 
@@ -495,22 +494,11 @@ function _createNewPlayerData(player: mc.Player): PlayerData {
   const economyConfig = getEconomyConfig();
   const newPlayerData: PlayerData = {
     name: playerName,
-    ...defaultPlayerData,
-    ranks: config.playerDefaults.ranks,
+    ...createDefaultPlayerData(),
+    ranks: [...config.playerDefaults.ranks],
     rankId: config.playerDefaults.rankId,
     balance: economyConfig.startingBalance,
     xrayNotificationsEnabled: config.playerDefaults.xrayNotificationsEnabled,
-    homes: {},
-    kitCooldowns: {},
-    tpaBlockedPlayerIds: [],
-    gameInviteBlockedPlayerIds: [],
-    teamSettings: { autoTpAccept: false },
-    pendingInvites: [],
-    mailbox: [],
-    claimedPlaytimeMilestones: [],
-    friends: [],
-    friendRequests: [],
-    friendSettings: { autoTpAccept: false },
   };
   activePlayerData.set(player.id, newPlayerData);
   sessionStartTimes.set(player.id, Date.now());
@@ -657,15 +645,15 @@ export function getVisiblePlayers(observer: mc.Player): mc.Player[] {
  * @returns The matching visible mc.Player reference if online and not vanished, otherwise undefined.
  */
 export function findVisiblePlayerByName(name: string, observer: mc.Player): mc.Player | undefined {
-  const visible = getVisiblePlayers(observer);
-  const lowerName = name.toLowerCase();
-  return visible.find((p) => {
-    try {
-      return p.isValid !== false && p.name.toLowerCase() === lowerName;
-    } catch {
-      return false;
-    }
-  });
+  const player = findPlayerByName(name);
+  if (!isDefined(player) || player.isValid === false) {
+    return undefined;
+  }
+  const pData = getPlayer(player.id);
+  if (pData?.isVanished && !hasPermission(observer, 'group.mod')) {
+    return undefined;
+  }
+  return player;
 }
 
 // --- Pending Payment Management ---
@@ -997,29 +985,45 @@ export function transfer(
 
     // Apply Source
     sourceData.balance = newSourceBal;
-    updateAndSaveLeaderboard(sourcePlayerId, sourceData.name, sourceData.balance);
     sourceData.needsSave = true;
 
     // Force Save Source (Transaction Safety)
-    savePlayerData(sourcePlayerId);
+    if (!savePlayerData(sourcePlayerId)) {
+      sourceData.balance = currentSourceBal;
+      if (!targetIsCached) {
+        activePlayerData.delete(targetPlayerId);
+      }
+      return { success: false, message: 'Transfer failed: could not save sender balance.' };
+    }
 
     // Apply Target
     targetData.balance = newTargetBal;
-    updateAndSaveLeaderboard(targetPlayerId, targetData.name, targetData.balance);
 
+    let targetSaved = false;
     if (targetIsCached) {
       targetData.needsSave = true;
-      // Force save target for consistency
-      savePlayerData(targetPlayerId);
+      targetSaved = savePlayerData(targetPlayerId);
     } else {
-      // Because target is offline, they are not cached.
-      // In savePlayerData, it checks if `activePlayerData.has(playerId)`.
-      // So we need to put it in the cache briefly to save it.
       activePlayerData.set(targetPlayerId, targetData);
-      savePlayerData(targetPlayerId);
-      activePlayerData.delete(targetPlayerId);
-      debugLog(`[Economy] Unloaded offline target ${targetPlayerId} after transfer.`);
+      targetSaved = savePlayerData(targetPlayerId);
+      if (targetSaved) {
+        activePlayerData.delete(targetPlayerId);
+        debugLog(`[Economy] Unloaded offline target ${targetPlayerId} after transfer.`);
+      }
     }
+
+    if (!targetSaved) {
+      targetData.balance = safeTargetBal;
+      if (!targetIsCached) {
+        activePlayerData.delete(targetPlayerId);
+      }
+      sourceData.balance = currentSourceBal;
+      savePlayerData(sourcePlayerId);
+      return { success: false, message: 'Transfer failed: could not save recipient balance.' };
+    }
+
+    updateAndSaveLeaderboard(sourcePlayerId, sourceData.name, sourceData.balance);
+    updateAndSaveLeaderboard(targetPlayerId, targetData.name, targetData.balance);
 
     if (economyConfig.logToConsole) {
       infoLog(

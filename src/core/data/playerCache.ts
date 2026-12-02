@@ -85,6 +85,10 @@ export function addPlayerToCache(player: mc.Player): void {
     const id = player.id;
     const name = player.name;
     const lowerName = (name || '').toLowerCase();
+    const previousLowerName = playerIdToName.get(id);
+    if (previousLowerName && previousLowerName !== lowerName) {
+      playerNameCache.delete(previousLowerName);
+    }
     playerCache.set(id, player);
     if (lowerName) {
       playerNameCache.set(lowerName, player);
@@ -117,7 +121,7 @@ export function removePlayerFromCache(playerId: string): void {
  * @returns Array of active mc.Player references.
  */
 export function getAllPlayersFromCache(): mc.Player[] {
-  return cachedPlayerList;
+  return [...cachedPlayerList];
 }
 
 /**
