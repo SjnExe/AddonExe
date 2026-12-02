@@ -1,12 +1,19 @@
+import {
+  _clearCooldownsForTest,
+  clearCooldown,
+  clearExpiredCooldowns,
+  getCooldown,
+  setCooldown,
+} from '@core/data/cooldownManager.js';
 import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { isDefined } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 
-/**
- * In-memory map storing expiration timestamps in milliseconds per player and command. Map<playerId, Map<commandName,
- * expirationTimestampMs>>
- */
-const cooldowns = new Map<string, Map<string, number>>();
+const commandCooldownPrefix = 'cmd:';
+
+function toCommandIdentifier(commandName: string): string {
+  return `${commandCooldownPrefix}${commandName.toLowerCase()}`;
+}
 
 /**
  * Assigns an active cooldown duration to a player for a specific command.
@@ -16,24 +23,7 @@ const cooldowns = new Map<string, Map<string, number>>();
  * @param durationSeconds Cooldown duration in seconds.
  */
 export function setCommandCooldown(playerId: string, commandName: string, durationSeconds: number): void {
-  if (durationSeconds <= 0) {
-    return;
-  }
-  let playerMap = cooldowns.get(playerId);
-  if (!playerMap) {
-    playerMap = new Map<string, number>();
-    cooldowns.set(playerId, playerMap);
-  } else {
-    // Prune expired commands for this player to prevent stale key accumulation
-    const now = Date.now();
-    for (const [cmd, exp] of playerMap.entries()) {
-      if (exp <= now) {
-        playerMap.delete(cmd);
-      }
-    }
-  }
-  const expiry = Date.now() + durationSeconds * 1000;
-  playerMap.set(commandName.toLowerCase(), expiry);
+  setCooldown(playerId, toCommandIdentifier(commandName), durationSeconds, false);
 }
 
 /**
@@ -42,47 +32,21 @@ export function setCommandCooldown(playerId: string, commandName: string, durati
  *
  * @param playerId Unique player identifier.
  * @param commandName Name of the command.
- * @returns Remaining cooldown duration in seconds (floored), or 0.
+ * @returns Remaining cooldown duration in seconds (ceiled), or 0.
  */
 export function getRemainingCommandCooldown(playerId: string, commandName: string): number {
-  const playerMap = cooldowns.get(playerId);
-  if (!playerMap) {
-    return 0;
-  }
-  const expiry = playerMap.get(commandName.toLowerCase());
-  if (!isDefined(expiry)) {
-    return 0;
-  }
-  const diff = expiry - Date.now();
-  if (diff <= 0) {
-    playerMap.delete(commandName.toLowerCase());
-    if (playerMap.size === 0) {
-      cooldowns.delete(playerId);
-    }
-    return 0;
-  }
-  return Math.ceil(diff / 1000);
+  return getCooldown(playerId, toCommandIdentifier(commandName));
 }
 
 /**
  * Clears active cooldowns for a player. If commandName is provided, clears only that command; otherwise clears all
- * active cooldowns for the player.
+ * active command cooldowns for the player.
  *
  * @param playerId Unique player identifier.
  * @param commandName Optional specific command name.
  */
 export function clearCommandCooldown(playerId: string, commandName?: string): void {
-  if (isDefined(commandName)) {
-    const playerMap = cooldowns.get(playerId);
-    if (playerMap) {
-      playerMap.delete(commandName.toLowerCase());
-      if (playerMap.size === 0) {
-        cooldowns.delete(playerId);
-      }
-    }
-  } else {
-    cooldowns.delete(playerId);
-  }
+  clearCooldown(playerId, isDefined(commandName) ? toCommandIdentifier(commandName) : undefined, false);
 }
 
 /**
@@ -100,20 +64,10 @@ export function canBypassCommandCooldown(player: mc.Player): boolean {
 
 /** Sweeps and purges expired command cooldown entries across all players to keep memory bounded. */
 export function cleanupExpiredCooldowns(): void {
-  const now = Date.now();
-  for (const [playerId, playerMap] of cooldowns.entries()) {
-    for (const [cmd, expiry] of playerMap.entries()) {
-      if (expiry <= now) {
-        playerMap.delete(cmd);
-      }
-    }
-    if (playerMap.size === 0) {
-      cooldowns.delete(playerId);
-    }
-  }
+  clearExpiredCooldowns();
 }
 
 /** Clears all cached cooldown records for isolated test execution. */
 export function resetAllCooldownsForTest(): void {
-  cooldowns.clear();
+  _clearCooldownsForTest();
 }

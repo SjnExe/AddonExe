@@ -15,15 +15,22 @@ const updateCallbacks: ((config: typeof Config) => void)[] = [];
  * Registers a listener to be notified when the main server configuration changes.
  *
  * @param callback Callback receiving the updated configuration object.
+ * @returns Unsubscribe function to remove the listener.
  */
-export function onConfigUpdated(callback: (config: typeof Config) => void): void {
+export function onConfigUpdated(callback: (config: typeof Config) => void): () => void {
   updateCallbacks.push(callback);
+  return () => {
+    const idx = updateCallbacks.indexOf(callback);
+    if (idx !== -1) {
+      updateCallbacks.splice(idx, 1);
+    }
+  };
 }
 
 function notifyCallbacks(): void {
   if (isDefined(mainConfigManager)) {
     const config = mainConfigManager.get();
-    for (const cb of updateCallbacks) {
+    for (const cb of [...updateCallbacks]) {
       cb(config);
     }
   }
@@ -54,6 +61,8 @@ export async function initializeConfigManager(isMigration: boolean): Promise<voi
     configs.loadLandClaimConfig(isMigration),
     configs.loadGamesConfig(isMigration),
     configs.loadWordleConfig(isMigration),
+    configs.loadGameplayConfig(isMigration),
+    configs.loadItemBlacklistConfig(isMigration),
     Promise.resolve().then(() => configs.loadAnticheatConfig(isMigration)),
   ]);
 }
@@ -65,11 +74,23 @@ export const getConfig = () => {
   return mainConfigManager.get();
 };
 
-export const updateConfig = (key: string, value: unknown) => {
+/**
+ * Updates a single configuration key and notifies listeners if saving succeeds.
+ *
+ * @param key Dot-notation configuration path.
+ * @param value Value to assign.
+ * @returns True if the update succeeded (or was handled by a mock), false if saving failed.
+ */
+export const updateConfig = (key: string, value: unknown): boolean => {
   if (isDefined(mainConfigManager)) {
-    mainConfigManager.update(key, value);
+    const updated = mainConfigManager.update(key, value) as boolean | undefined;
+    if (updated === false) {
+      return false;
+    }
     notifyCallbacks();
+    return true;
   }
+  return false;
 };
 
 export const reloadConfig = () => {
@@ -80,6 +101,7 @@ export const reloadConfig = () => {
 
 /** Clears or resets the main config manager for test isolation. */
 export function _clearMainConfigManagerForTest(): void {
+  updateCallbacks.length = 0;
   if (isDefined(mainConfigManager) && typeof mainConfigManager.set === 'function') {
     try {
       mainConfigManager.set(deepClone(defaultConfigSnapshot));
@@ -115,7 +137,10 @@ export async function resetConfigSection(
   const { configResetRegistry, configResetCallbacks } = await import('@core/config/configurations.js');
 
   if (sectionKey === 'all') {
-    const resetPromises = [mainConfigManager.reset()];
+    const resetPromises: Promise<void>[] = [];
+    if (isDefined(mainConfigManager)) {
+      resetPromises.push(mainConfigManager.reset());
+    }
     for (const config of Object.values(configResetRegistry)) {
       resetPromises.push(config.reset());
     }
@@ -152,7 +177,12 @@ export async function resetConfigSection(
   try {
     const configRecord = defaultConfig as Record<string, unknown>;
     if (Object.prototype.hasOwnProperty.call(configRecord, sectionKey)) {
-      updateConfig(sectionKey, deepClone(configRecord[sectionKey]));
+      if (!updateConfig(sectionKey, deepClone(configRecord[sectionKey]))) {
+        return {
+          success: false,
+          message: `Failed to save reset for '${sectionKey}' configuration.`,
+        };
+      }
 
       if (isDefined(configResetCallbacks[sectionKey])) {
         configResetCallbacks[sectionKey](player);

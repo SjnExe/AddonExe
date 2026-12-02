@@ -9,14 +9,13 @@ import {
   saveNameIdMap,
   savePlayerData,
 } from '@core/data/playerDataManager.js';
-import { debugLog, infoLog } from '@core/utils/logger.js';
+import { debugLog, errorLog, infoLog } from '@core/utils/logger.js';
 import { clearTrackedInterval, setTrackedInterval, setTrackedJob } from '@core/utils/timerManager.js';
 import { initializeLeaderboard } from '@features/economy/leaderboard.js';
 import { isDefined } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 
 let autoSaveIntervalId: number | undefined;
-let lastSyncWasSaved = false;
 const loadDataHandlers: Array<() => void> = [];
 const saveDataHandlers: Array<() => void> = [];
 
@@ -55,13 +54,13 @@ export function saveAllData(options: { log?: boolean } = {}): boolean {
     debugLog('[DataManager] Starting data sync...');
   }
 
-  const job = saveAllDataJob({ log: false });
+  const job = saveAllDataJobWithResult({ log: false });
   let next = job.next();
   while (!next.done) {
     next = job.next();
   }
 
-  const anythingWasSaved = lastSyncWasSaved;
+  const anythingWasSaved = next.value === true;
   if (log && anythingWasSaved) {
     debugLog('[DataManager] Data sync complete.');
   } else if (log) {
@@ -79,6 +78,10 @@ export function saveAllData(options: { log?: boolean } = {}): boolean {
  * @param options.log - Whether to log the save event.
  */
 export function* saveAllDataJob(options: { log?: boolean } = {}): Generator<void, void, void> {
+  yield* saveAllDataJobWithResult(options);
+}
+
+function* saveAllDataJobWithResult(options: { log?: boolean } = {}): Generator<void, boolean, void> {
   const { log = true } = options;
   if (log) {
     debugLog('[DataManager] Starting background data sync job...');
@@ -115,17 +118,20 @@ export function* saveAllDataJob(options: { log?: boolean } = {}): Generator<void
   }
 
   for (const handler of saveDataHandlers) {
-    handler();
+    try {
+      handler();
+    } catch (error) {
+      errorLog('[DataManager] Save handler failed:', error);
+    }
+    yield;
   }
-  yield;
-
-  lastSyncWasSaved = anythingWasSaved;
 
   if (log && anythingWasSaved) {
     debugLog('[DataManager] Background data sync complete.');
   } else if (log) {
     debugLog('[DataManager] Background data sync finished, no changes to save.');
   }
+  return anythingWasSaved;
 }
 
 /** Initializes the data manager, including setting up the auto-saver. */
@@ -135,7 +141,11 @@ export function initializeDataManager() {
   // Add a handler to save all data before the script shuts down
   mc.system.beforeEvents.shutdown.subscribe(() => {
     infoLog('[DataManager] Shutdown detected. Attempting to save all data...');
-    saveAllData({ log: true });
+    try {
+      saveAllData({ log: true });
+    } catch (error) {
+      errorLog('[DataManager] Shutdown save failed:', error);
+    }
     infoLog('[DataManager] Final save attempt complete.');
   });
 }

@@ -59,6 +59,9 @@ export function parseDuration(durationString: string): number {
  * @returns The formatted string.
  */
 export function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return '0s';
+  }
   const seconds = Math.floor(ms / 1000);
   const d = Math.floor(seconds / (3600 * 24));
   const h = Math.floor((seconds % (3600 * 24)) / 3600);
@@ -98,8 +101,14 @@ export function formatTime(seconds: number): string {
 
 export { getIdTimestamp } from '@lib/id.js';
 
+/**
+ * Formats a cooldown duration in seconds into a human-readable string, or 'Ready' when expired.
+ *
+ * @param seconds Remaining cooldown in seconds.
+ * @returns Formatted cooldown string.
+ */
 export function formatCooldown(seconds: number): string {
-  if (seconds <= 0) {
+  if (!Number.isFinite(seconds) || seconds <= 0) {
     return 'Ready';
   }
 

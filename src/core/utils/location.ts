@@ -1,4 +1,4 @@
-const locationRegex = /^([\d.-]+), ([\d.-]+), ([\d.-]+)$/;
+const locationRegex = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/;
 
 /**
  * Formats a location object into a human-readable string.
@@ -25,7 +25,7 @@ export function formatLocation(
   const z = location.z.toFixed(2);
   const dimensionName = (location.dimensionId ?? 'Unknown')
     .replace(/^minecraft:/, '')
-    .replace('_', ' ')
+    .replaceAll('_', ' ')
     .replaceAll(/\b\w/g, (l) => l.toUpperCase());
   return `X: ${x}, Y: ${y}, Z: ${z} in ${dimensionName}`;
 }

@@ -72,6 +72,9 @@ export function handleGameplayHurtAfter(event: mc.EntityHurtAfterEvent): void {
 /** Synchronizes server gamerules with custom gameplay mechanics configuration. */
 export function syncGameplayGamerules(): void {
   const config = getGameplayConfig();
+  if (!config) {
+    return;
+  }
   const desired = config.keepInventory;
   try {
     if (desired) {

@@ -77,12 +77,7 @@ export function handleEntityDie(event: mc.EntityDieAfterEvent): void {
       }
 
       getOrCreatePlayer(deadPlayer);
-      setPlayerLastDeathLocation(deadPlayer.id, {
-        x: deadPlayer.location.x,
-        y: deadPlayer.location.y,
-        z: deadPlayer.location.z,
-        dimensionId: deadPlayer.dimension.id,
-      });
+      setPlayerLastDeathLocation(deadPlayer.id, deathLoc);
 
       resetKillStreak(deadPlayer.id);
 

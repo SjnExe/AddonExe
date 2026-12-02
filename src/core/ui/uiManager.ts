@@ -116,7 +116,13 @@ const panelRoutes: Record<string, PanelRouteHandler> = {
   configCategoryPanel: (p) => showConfigCategoryPanel(p),
 };
 
-/** Main entry point for showing a UI panel to a player. */
+/**
+ * Routes and displays a registered UI panel to a player with debounce protection.
+ *
+ * @param player Target player instance.
+ * @param panelId Registered panel identifier.
+ * @param context Optional context payload passed to the panel handler.
+ */
 export async function showPanel(player: mc.Player, panelId: string, context: Record<string, unknown> = {}) {
   try {
     const now = Date.now();
@@ -134,9 +140,13 @@ export async function showPanel(player: mc.Player, panelId: string, context: Rec
     }
 
     debugLog(`[UIManager] Panel ${panelId} is not available or not implemented.`);
-    player.sendMessage(`§cPanel ${panelId} is not available.`);
+    if (player.isValid !== false) {
+      player.sendMessage(`§cPanel ${panelId} is not available.`);
+    }
   } catch (error: unknown) {
     errorLog(`[UIManager] showPanel failed for panel '${String(panelId)}': ${String(error)}`);
-    player.sendMessage('§cAn unexpected error occurred while trying to open the UI.');
+    if (player.isValid !== false) {
+      player.sendMessage('§cAn unexpected error occurred while trying to open the UI.');
+    }
   }
 }

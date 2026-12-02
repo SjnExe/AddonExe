@@ -15,6 +15,13 @@ import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 import { MinecraftDimensionTypes } from '@minecraft/vanilla-data';
 
+/**
+ * Resolves a selector (`@s`, `@p`, `@a`, `@r`) or player name query to matching online players.
+ *
+ * @param input Selector or player name query.
+ * @param executor Player executing the target resolution.
+ * @returns Array of matching online players.
+ */
 export function resolveTarget(input: string, executor: mc.Player): mc.Player[] {
   if (!input) {
     return [];
@@ -38,7 +45,7 @@ export function resolveTarget(input: string, executor: mc.Player): mc.Player[] {
       const allPlayers = getAllPlayersFromCache();
 
       for (const player of allPlayers) {
-        if (player.id === executor.id) {
+        if (player.id === executor.id || !player.isValid || player.dimension.id !== executor.dimension.id) {
           continue;
         }
         // Direct squared distance check without sqrt overhead
@@ -82,6 +89,9 @@ export function resolveTarget(input: string, executor: mc.Player): mc.Player[] {
 
   // 3. Quoted Name Match (handling "Name With Spaces")
   const cleanInput = input.replaceAll('"', '');
+  if (cleanInput.length === 0) {
+    return [];
+  }
   const quotedMatch = findPlayerByName(cleanInput);
   // ensure exact case match like the previous implementation
   if (quotedMatch && quotedMatch.name === cleanInput) {
@@ -89,8 +99,9 @@ export function resolveTarget(input: string, executor: mc.Player): mc.Player[] {
   }
 
   // 4. Partial Name Match
+  const lowerClean = cleanInput.toLowerCase();
   const allPlayers = getAllPlayersFromCache();
-  const partialMatches = allPlayers.filter((p) => p.name.toLowerCase().includes(lowerInput));
+  const partialMatches = allPlayers.filter((p) => p.name.toLowerCase().includes(lowerClean));
   if (partialMatches.length > 0) {
     return partialMatches;
   }

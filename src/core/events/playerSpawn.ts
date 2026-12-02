@@ -1,5 +1,5 @@
 import { getConfig } from '@core/config/configManager.js';
-import { deserializeItem } from '@core/data/itemSerializer.js';
+import { deserializeItem, type SerializedItem } from '@core/data/itemSerializer.js';
 import { getAllPlayersFromCache } from '@core/data/playerCache.js';
 import { getOrCreatePlayer, type PlayerData, updatePlayerData } from '@core/data/playerDataManager.js';
 import { hasPermission } from '@core/permissions/permissionEngine.js';
@@ -139,6 +139,45 @@ export function handlePlayerJoin(player: mc.Player) {
     }
   }
 
+  function syncOfflineSlotContainer(
+    container: mc.Container,
+    pendingMods: Record<number, SerializedItem | null> | undefined,
+    offlineSnapshot: Record<number, SerializedItem> | undefined,
+    hasAnySlotMods: boolean,
+    label: string,
+  ): boolean {
+    let appliedAny = false;
+    if (isDefined(pendingMods)) {
+      for (const [slotStr, mod] of Object.entries(pendingMods)) {
+        const slot = Number(slotStr);
+        if (slot >= 0 && slot < container.size) {
+          if (mod === null) {
+            container.setItem(slot, undefined);
+            delete pendingMods[slot];
+            appliedAny = true;
+          } else {
+            const stack = deserializeItem(mod);
+            if (isDefined(stack)) {
+              container.setItem(slot, stack);
+              delete pendingMods[slot];
+              appliedAny = true;
+            } else {
+              errorLog(`[OfflineSync] Failed to deserialize pending ${label} modification for slot ${slotStr}.`);
+            }
+          }
+        }
+      }
+    } else if (!hasAnySlotMods && isDefined(offlineSnapshot)) {
+      for (let i = 0; i < container.size; i++) {
+        const item = offlineSnapshot[i];
+        const stack = isDefined(item) ? deserializeItem(item) : undefined;
+        container.setItem(i, stack);
+        appliedAny = true;
+      }
+    }
+    return appliedAny;
+  }
+
   if (pData.pendingOfflineInventorySync === true) {
     try {
       let appliedAny = false;
@@ -147,34 +186,13 @@ export function handlePlayerJoin(player: mc.Player) {
       const invComp = player.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined;
       const inv = invComp?.container;
       if (isDefined(inv)) {
-        if (isDefined(pData.pendingOfflineInventoryModifications)) {
-          for (const [slotStr, mod] of Object.entries(pData.pendingOfflineInventoryModifications)) {
-            const slot = Number(slotStr);
-            if (slot >= 0 && slot < inv.size) {
-              if (mod === null) {
-                inv.setItem(slot, undefined);
-                delete pData.pendingOfflineInventoryModifications[slot];
-                appliedAny = true;
-              } else {
-                const stack = deserializeItem(mod);
-                if (isDefined(stack)) {
-                  inv.setItem(slot, stack);
-                  delete pData.pendingOfflineInventoryModifications[slot];
-                  appliedAny = true;
-                } else {
-                  errorLog(`[OfflineSync] Failed to deserialize pending inventory modification for slot ${slotStr}.`);
-                }
-              }
-            }
-          }
-        } else if (!hasSlotMods && isDefined(pData.offlineInventory)) {
-          for (let i = 0; i < inv.size; i++) {
-            const item = pData.offlineInventory[i];
-            const stack = isDefined(item) ? deserializeItem(item) : undefined;
-            inv.setItem(i, stack);
-            appliedAny = true;
-          }
-        }
+        appliedAny = syncOfflineSlotContainer(
+          inv,
+          pData.pendingOfflineInventoryModifications,
+          pData.offlineInventory,
+          hasSlotMods,
+          'inventory',
+        );
       }
       const eq = player.getComponent(EntityComponentTypes.Equippable) as mc.EntityEquippableComponent | undefined;
       if (isDefined(eq)) {
@@ -246,34 +264,13 @@ export function handlePlayerJoin(player: mc.Player) {
         mc.EntityEnderInventoryComponent | undefined;
       const ec = ecComp?.container;
       if (isDefined(ec)) {
-        if (isDefined(pData.pendingOfflineEnderChestModifications)) {
-          for (const [slotStr, mod] of Object.entries(pData.pendingOfflineEnderChestModifications)) {
-            const slot = Number(slotStr);
-            if (slot >= 0 && slot < ec.size) {
-              if (mod === null) {
-                ec.setItem(slot, undefined);
-                delete pData.pendingOfflineEnderChestModifications[slot];
-                appliedAny = true;
-              } else {
-                const stack = deserializeItem(mod);
-                if (isDefined(stack)) {
-                  ec.setItem(slot, stack);
-                  delete pData.pendingOfflineEnderChestModifications[slot];
-                  appliedAny = true;
-                } else {
-                  errorLog(`[OfflineSync] Failed to deserialize pending Ender Chest modification for slot ${slotStr}.`);
-                }
-              }
-            }
-          }
-        } else if (isDefined(pData.offlineEnderChest)) {
-          for (let i = 0; i < ec.size; i++) {
-            const item = pData.offlineEnderChest[i];
-            const stack = isDefined(item) ? deserializeItem(item) : undefined;
-            ec.setItem(i, stack);
-            appliedAny = true;
-          }
-        }
+        appliedAny = syncOfflineSlotContainer(
+          ec,
+          pData.pendingOfflineEnderChestModifications,
+          pData.offlineEnderChest,
+          false,
+          'Ender Chest',
+        );
       }
       updatePlayerData(player.id, (d) => {
         if (isDefined(pData.pendingOfflineEnderChestModifications)) {
@@ -296,12 +293,16 @@ export function handlePlayerJoin(player: mc.Player) {
   }
 
   // Re-apply freeze if needed
-  if (player.hasTag(frozenTag)) {
-    player.inputPermissions.setPermissionCategory(mc.InputPermissionCategory.Camera, false);
-    player.inputPermissions.setPermissionCategory(mc.InputPermissionCategory.Movement, false);
-    player.addEffect(MinecraftEffectTypes.Resistance, 20_000_000, { amplifier: 255, showParticles: false });
-    player.addEffect(MinecraftEffectTypes.Weakness, 20_000_000, { amplifier: 255, showParticles: false });
-    sendMessage('§cYou are currently frozen.', player);
+  if (player.isValid && player.hasTag(frozenTag)) {
+    try {
+      player.inputPermissions.setPermissionCategory(mc.InputPermissionCategory.Camera, false);
+      player.inputPermissions.setPermissionCategory(mc.InputPermissionCategory.Movement, false);
+      player.addEffect(MinecraftEffectTypes.Resistance, 20_000_000, { amplifier: 255, showParticles: false });
+      player.addEffect(MinecraftEffectTypes.Weakness, 20_000_000, { amplifier: 255, showParticles: false });
+      sendMessage('§cYou are currently frozen.', player);
+    } catch {
+      // Player invalidated concurrently
+    }
   }
 
   // Core Custom Join Message (RP hides vanilla join/leave across locales)
@@ -359,7 +360,9 @@ export function handlePlayerJoin(player: mc.Player) {
       const formattedCoords = formatLocation(pData.lastDeathLocation);
       sendMessage(`§7You died at ${formattedCoords}. Use §e/deathcoords§7 to see it again.§r`, player);
     }
-    pData.deathNotificationSent = true;
+    updatePlayerData(player.id, (d) => {
+      d.deathNotificationSent = true;
+    });
   }
 
   // Starter Kit Logic

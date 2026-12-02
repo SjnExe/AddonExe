@@ -74,6 +74,7 @@ describe('Economy System', () => {
     mockStorageLoad.mockReset();
     mockStorageSave.mockReset();
     mockStorageLoad.mockReturnValue(undefined);
+    mockStorageSave.mockReturnValue(true);
 
     loadSpy = spyOn(StorageManager.prototype, 'load').mockImplementation(function (this: any) {
       return mockStorageLoad(this.dbName);

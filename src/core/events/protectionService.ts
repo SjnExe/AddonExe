@@ -118,6 +118,22 @@ export function getProtectionFlags(location: Vector3, dimensionId: string): Prot
   const ly = location.y;
   const lz = location.z;
 
+  function mergeProtectionFlags(target: ProtectionFlags, source: Partial<ProtectionFlags>): void {
+    target.preventPvP = target.preventPvP || Boolean(source.preventPvP);
+    target.preventHostileDamage = target.preventHostileDamage || Boolean(source.preventHostileDamage);
+    target.preventHostileMobSpawning = target.preventHostileMobSpawning || Boolean(source.preventHostileMobSpawning);
+    target.preventBlockBreaking = target.preventBlockBreaking || Boolean(source.preventBlockBreaking);
+    target.preventBlockPlacing = target.preventBlockPlacing || Boolean(source.preventBlockPlacing);
+    target.preventExplosions = target.preventExplosions || Boolean(source.preventExplosions);
+    target.preventBlockInteraction = target.preventBlockInteraction || Boolean(source.preventBlockInteraction);
+    target.preventItemPickup = target.preventItemPickup || Boolean(source.preventItemPickup);
+    target.preventFallDamage = target.preventFallDamage || Boolean(source.preventFallDamage);
+    target.preventMagicDamage = target.preventMagicDamage || Boolean(source.preventMagicDamage);
+    target.preventMobGriefing = target.preventMobGriefing || Boolean(source.preventMobGriefing);
+    target.preventEntityInteraction = target.preventEntityInteraction || Boolean(source.preventEntityInteraction);
+    target.preventProjectileUsage = target.preventProjectileUsage || Boolean(source.preventProjectileUsage);
+  }
+
   // 1. Check World Protection Zones (pre-normalized bounds, O(1) dimension bucket)
   for (let i = 0; i < dimZones.length; i++) {
     const zone = dimZones[i]!;
@@ -130,22 +146,7 @@ export function getProtectionFlags(location: Vector3, dimensionId: string): Prot
       lz <= zone.maxZ
     ) {
       activeFlags ??= { ...defaultFlags };
-      // Combine flags (OR logic: if any zone prevents it, it's prevented)
-      activeFlags.preventPvP = activeFlags.preventPvP || zone.flags.preventPvP;
-      activeFlags.preventHostileDamage = activeFlags.preventHostileDamage || zone.flags.preventHostileDamage;
-      activeFlags.preventHostileMobSpawning =
-        activeFlags.preventHostileMobSpawning || zone.flags.preventHostileMobSpawning;
-      activeFlags.preventBlockBreaking = activeFlags.preventBlockBreaking || zone.flags.preventBlockBreaking;
-      activeFlags.preventBlockPlacing = activeFlags.preventBlockPlacing || zone.flags.preventBlockPlacing;
-      activeFlags.preventExplosions = activeFlags.preventExplosions || zone.flags.preventExplosions;
-      activeFlags.preventBlockInteraction = activeFlags.preventBlockInteraction || zone.flags.preventBlockInteraction;
-      activeFlags.preventItemPickup = activeFlags.preventItemPickup || zone.flags.preventItemPickup;
-      activeFlags.preventFallDamage = activeFlags.preventFallDamage || zone.flags.preventFallDamage;
-      activeFlags.preventMagicDamage = activeFlags.preventMagicDamage || zone.flags.preventMagicDamage;
-      activeFlags.preventMobGriefing = activeFlags.preventMobGriefing || zone.flags.preventMobGriefing;
-      activeFlags.preventEntityInteraction =
-        activeFlags.preventEntityInteraction || zone.flags.preventEntityInteraction;
-      activeFlags.preventProjectileUsage = activeFlags.preventProjectileUsage || zone.flags.preventProjectileUsage;
+      mergeProtectionFlags(activeFlags, zone.flags);
     }
   }
 
@@ -166,31 +167,7 @@ export function getProtectionFlags(location: Vector3, dimensionId: string): Prot
 
         if (lx >= minSpawnX && lx <= maxSpawnX && ly >= -64 && ly <= 320 && lz >= minSpawnZ && lz <= maxSpawnZ) {
           activeFlags ??= { ...defaultFlags };
-          activeFlags.preventPvP = activeFlags.preventPvP || spawnConfig.spawnProtection.preventPvP;
-          activeFlags.preventHostileDamage =
-            activeFlags.preventHostileDamage || spawnConfig.spawnProtection.preventHostileDamage;
-          activeFlags.preventHostileMobSpawning =
-            activeFlags.preventHostileMobSpawning || spawnConfig.spawnProtection.preventHostileMobSpawning;
-          activeFlags.preventBlockBreaking =
-            activeFlags.preventBlockBreaking || spawnConfig.spawnProtection.preventBlockBreaking;
-          activeFlags.preventBlockPlacing =
-            activeFlags.preventBlockPlacing || spawnConfig.spawnProtection.preventBlockPlacing;
-          activeFlags.preventExplosions =
-            activeFlags.preventExplosions || spawnConfig.spawnProtection.preventExplosions;
-          activeFlags.preventBlockInteraction =
-            activeFlags.preventBlockInteraction || spawnConfig.spawnProtection.preventBlockInteraction;
-          activeFlags.preventItemPickup =
-            activeFlags.preventItemPickup || spawnConfig.spawnProtection.preventItemPickup;
-          activeFlags.preventFallDamage =
-            activeFlags.preventFallDamage || spawnConfig.spawnProtection.preventFallDamage;
-          activeFlags.preventMagicDamage =
-            activeFlags.preventMagicDamage || spawnConfig.spawnProtection.preventMagicDamage;
-          activeFlags.preventMobGriefing =
-            activeFlags.preventMobGriefing || spawnConfig.spawnProtection.preventMobGriefing;
-          activeFlags.preventEntityInteraction =
-            activeFlags.preventEntityInteraction || spawnConfig.spawnProtection.preventEntityInteraction;
-          activeFlags.preventProjectileUsage =
-            activeFlags.preventProjectileUsage || spawnConfig.spawnProtection.preventProjectileUsage;
+          mergeProtectionFlags(activeFlags, spawnConfig.spawnProtection);
         }
       }
     }

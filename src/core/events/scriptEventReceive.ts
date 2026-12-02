@@ -6,6 +6,11 @@ import { errorLog, infoLog, warnLog } from '@core/utils/logger.js';
 import { startRestart } from '@features/essentials/restartManager.js';
 import * as mc from '@minecraft/server';
 
+/**
+ * Processes custom `/scriptevent` messages for addon control actions and rank updates.
+ *
+ * @param event Bedrock script event message payload.
+ */
 export function handleScriptEventReceive(event: mc.ScriptEventCommandMessageAfterEvent) {
   const { id, sourceEntity } = event;
 
@@ -64,6 +69,9 @@ export function handleScriptEventReceive(event: mc.ScriptEventCommandMessageAfte
         }
 
         if (sourceEntity instanceof mc.Player) {
+          if (!sourceEntity.isValid) {
+            return;
+          }
           const pData = getOrCreatePlayer(sourceEntity);
           let newRanks = [...pData.ranks];
           const targetRank = typedPayload.rank;

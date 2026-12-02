@@ -154,7 +154,7 @@ export class ActionFormBuilder {
     }
     const response = (await uiWait(player, this.form, options)) as ActionFormResponse;
 
-    if (response.canceled) {
+    if (player.isValid === false || response.canceled) {
       return response;
     }
 

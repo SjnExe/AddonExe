@@ -161,7 +161,8 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
   public async show(player: Player, options?: UiWaitOptions): Promise<T | undefined> {
     const form = new ModalFormData().title(escapeBedrockPercent(this.titleText));
     const valueControlOrder: ControlItem[] = [];
-    const buttonCallbacks: (() => void)[] = [];
+    const buttonCallbacks: (() => void | Promise<void>)[] = [];
+    let effectiveSubmitText = this.submitText;
 
     for (const ctrl of this.controls) {
       const safeLabel = escapeBedrockPercent(ctrl.label ?? '');
@@ -200,18 +201,18 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
         }
       } else if (ctrl.type === 'button' && ctrl.onClick) {
         buttonCallbacks.push(ctrl.onClick);
-        if (!this.submitText) {
-          this.submitText = ctrl.label;
+        if (!effectiveSubmitText) {
+          effectiveSubmitText = ctrl.label;
         }
       }
     }
 
-    if (this.submitText && typeof form.submitButton === 'function') {
-      form.submitButton(this.submitText);
+    if (effectiveSubmitText && typeof form.submitButton === 'function') {
+      form.submitButton(escapeBedrockPercent(effectiveSubmitText));
     }
 
     const response = (await uiWait(player, form, options)) as ModalFormResponse;
-    if (response.canceled || !response.formValues) {
+    if (player.isValid === false || response.canceled || !response.formValues) {
       return undefined;
     }
 
@@ -239,7 +240,10 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
     }
 
     for (const cb of buttonCallbacks) {
-      cb();
+      await cb();
+      if ((player as { isValid?: boolean }).isValid === false) {
+        return undefined;
+      }
     }
 
     return this.getValues();

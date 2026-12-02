@@ -55,6 +55,43 @@ const containerBlockTypes = new Set<string>([
   MinecraftBlockTypes.YellowShulkerBox,
 ]);
 
+function notifyActionBar(player: mc.Player, message: string, durationMs = 2500): void {
+  mc.system.run(() => {
+    if (player.isValid) {
+      setActionBarOverride(player, message, durationMs);
+    }
+  });
+}
+
+const chestMergeOffsets = [
+  { x: 1, z: 0 },
+  { x: -1, z: 0 },
+  { x: 0, z: 1 },
+  { x: 0, z: -1 },
+] as const;
+
+const pistonNeighborOffsets = [
+  { x: 0, y: 0, z: 0 },
+  { x: 1, y: 0, z: 0 },
+  { x: -1, y: 0, z: 0 },
+  { x: 0, y: 1, z: 0 },
+  { x: 0, y: -1, z: 0 },
+  { x: 0, y: 0, z: 1 },
+  { x: 0, y: 0, z: -1 },
+] as const;
+
+const projectileItems = new Set<string>([
+  MinecraftItemTypes.Bow,
+  MinecraftItemTypes.Crossbow,
+  MinecraftItemTypes.Snowball,
+  MinecraftItemTypes.EnderPearl,
+  MinecraftItemTypes.Egg,
+  MinecraftItemTypes.SplashPotion,
+  MinecraftItemTypes.LingeringPotion,
+  MinecraftItemTypes.ExperienceBottle,
+  MinecraftItemTypes.Trident,
+]);
+
 function isProtectedContainerAt(dimId: string, loc: mc.Vector3, player: mc.Player): boolean {
   const lock = getContainerLockAt(dimId, loc);
   const shop = getChestShopAt(dimId, loc);
@@ -103,9 +140,7 @@ export function handleBeforePlayerBreakBlock(event: mc.PlayerBreakBlockBeforeEve
   }
   if (hasTeleportProtection(player.id)) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, '§ePost-teleport protection active — actions locked briefly.', 1500);
-    });
+    notifyActionBar(player, '§ePost-teleport protection active — actions locked briefly.', 1500);
     return;
   }
   if (handleWandBreakBlock(event)) {
@@ -113,27 +148,21 @@ export function handleBeforePlayerBreakBlock(event: mc.PlayerBreakBlockBeforeEve
   }
   if (isDefined(getGraveAt(player.dimension.id, block.location))) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, '§cGraves cannot be broken — interact with it to collect items.', 2500);
-    });
+    notifyActionBar(player, '§cGraves cannot be broken — interact with it to collect items.');
     return;
   }
 
   const containerLock = getContainerLockAt(player.dimension.id, block.location);
   if (isDefined(containerLock) && !canAccessLockedContainer(containerLock, player, true)) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, `§cLocked by ${containerLock.ownerName}.`, 2500);
-    });
+    notifyActionBar(player, `§cLocked by ${containerLock.ownerName}.`);
     return;
   }
 
   const chestShop = getChestShopAt(player.dimension.id, block.location);
   if (isDefined(chestShop) && chestShop.ownerId !== player.id && !hasPermission(player, 'group.admin')) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, `§cChest Shop owned by ${chestShop.ownerName}.`, 2500);
-    });
+    notifyActionBar(player, `§cChest Shop owned by ${chestShop.ownerName}.`);
     return;
   }
 
@@ -141,18 +170,14 @@ export function handleBeforePlayerBreakBlock(event: mc.PlayerBreakBlockBeforeEve
   if (flags.preventBlockBreaking) {
     if (!canBypass(player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cYou cannot break blocks here.', 2500);
-      });
+      notifyActionBar(player, '§cYou cannot break blocks here.');
       return;
     }
   }
 
   if (!canPlayerModify(player, block.location, player.dimension.id, 'break')) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, '§cThis land is claimed by another player.', 2500);
-    });
+    notifyActionBar(player, '§cThis land is claimed by another player.');
     return;
   }
 
@@ -192,9 +217,7 @@ export function handleBeforePlayerPlaceBlock(event: mc.PlayerPlaceBlockBeforeEve
   }
   if (hasTeleportProtection(player.id)) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, '§ePost-teleport protection active — actions locked briefly.', 1500);
-    });
+    notifyActionBar(player, '§ePost-teleport protection active — actions locked briefly.', 1500);
     return;
   }
 
@@ -202,18 +225,14 @@ export function handleBeforePlayerPlaceBlock(event: mc.PlayerPlaceBlockBeforeEve
   if (flags.preventBlockPlacing) {
     if (!canBypass(player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cYou cannot place blocks here.', 2500);
-      });
+      notifyActionBar(player, '§cYou cannot place blocks here.');
       return;
     }
   }
 
   if (!canPlayerModify(player, block.location, player.dimension.id, 'place')) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, '§cThis land is claimed by another player.', 2500);
-    });
+    notifyActionBar(player, '§cThis land is claimed by another player.');
     return;
   }
 
@@ -223,9 +242,7 @@ export function handleBeforePlayerPlaceBlock(event: mc.PlayerPlaceBlockBeforeEve
     const aboveLoc = { x: block.location.x, y: block.location.y + 1, z: block.location.z };
     if (isProtectedContainerAt(player.dimension.id, aboveLoc, player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cCannot place a hopper beneath a protected container.', 2500);
-      });
+      notifyActionBar(player, '§cCannot place a hopper beneath a protected container.');
       return;
     }
   }
@@ -233,13 +250,7 @@ export function handleBeforePlayerPlaceBlock(event: mc.PlayerPlaceBlockBeforeEve
   // Prevent merging a chest/trapped chest onto another player's chest shop or locked container
   if (placedType === MinecraftBlockTypes.Chest || placedType === MinecraftBlockTypes.TrappedChest) {
     const dimId = player.dimension.id;
-    const offsets = [
-      { x: 1, z: 0 },
-      { x: -1, z: 0 },
-      { x: 0, z: 1 },
-      { x: 0, z: -1 },
-    ];
-    for (const off of offsets) {
+    for (const off of chestMergeOffsets) {
       const adjLoc = { x: block.location.x + off.x, y: block.location.y, z: block.location.z + off.z };
       let adjBlock: mc.Block | undefined;
       try {
@@ -259,19 +270,17 @@ export function handleBeforePlayerPlaceBlock(event: mc.PlayerPlaceBlockBeforeEve
         (isDefined(adjShop) && adjShop.ownerId !== player.id && !hasPermission(player, 'group.admin'))
       ) {
         event.cancel = true;
-        mc.system.run(() => {
-          setActionBarOverride(player, '§cCannot merge a chest with a protected container or grave.', 2500);
-        });
+        notifyActionBar(player, '§cCannot merge a chest with a protected container or grave.');
         return;
       }
     }
   }
 
-  if (shouldRecordAuditEvent('place', block.typeId)) {
+  if (shouldRecordAuditEvent('place', placedType)) {
     recordAuditEntry({
       playerName: player.name,
       action: 'place',
-      blockType: block.typeId,
+      blockType: placedType,
       dimensionId: player.dimension.id,
       x: block.location.x,
       y: block.location.y,
@@ -359,15 +368,6 @@ export function handlePistonActivate(event: mc.PistonActivateAfterEvent): void {
     return;
   }
   const dimId = dim.id;
-  const neighborOffsets = [
-    { x: 0, y: 0, z: 0 },
-    { x: 1, y: 0, z: 0 },
-    { x: -1, y: 0, z: 0 },
-    { x: 0, y: 1, z: 0 },
-    { x: 0, y: -1, z: 0 },
-    { x: 0, y: 0, z: 1 },
-    { x: 0, y: 0, z: -1 },
-  ];
   const handledLocs = new Set<string>();
   let restoredAny = true;
   while (restoredAny) {
@@ -377,7 +377,7 @@ export function handlePistonActivate(event: mc.PistonActivateAfterEvent): void {
       if (handledLocs.has(locKey)) {
         continue;
       }
-      for (const off of neighborOffsets) {
+      for (const off of pistonNeighborOffsets) {
         const checkLoc = { x: loc.x + off.x, y: loc.y + off.y, z: loc.z + off.z };
         const grave = getGraveAt(dimId, checkLoc);
         if (
@@ -422,9 +422,7 @@ export function handleBeforeItemUse(event: mc.ItemUseBeforeEvent): void {
   }
   if (hasTeleportProtection(player.id) && event.itemStack.typeId !== 'exe:panel') {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, '§ePost-teleport protection active — item use locked briefly.', 1500);
-    });
+    notifyActionBar(player, '§ePost-teleport protection active — item use locked briefly.', 1500);
     return;
   }
 
@@ -436,33 +434,16 @@ export function handleBeforeItemUse(event: mc.ItemUseBeforeEvent): void {
   if (isFireStarter && (flags.preventPvP || flags.preventBlockPlacing)) {
     if (!canBypass(player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cYou cannot use fire starters here.', 2500);
-      });
+      notifyActionBar(player, '§cYou cannot use fire starters here.');
       return;
     }
   }
 
   if (flags.preventProjectileUsage) {
-    // Basic list of items that shoot projectiles
-    const projectileItems = [
-      MinecraftItemTypes.Bow,
-      MinecraftItemTypes.Crossbow,
-      MinecraftItemTypes.Snowball,
-      MinecraftItemTypes.EnderPearl,
-      MinecraftItemTypes.Egg,
-      MinecraftItemTypes.SplashPotion,
-      MinecraftItemTypes.LingeringPotion,
-      MinecraftItemTypes.ExperienceBottle,
-      MinecraftItemTypes.Trident,
-    ];
-
-    if (projectileItems.includes(event.itemStack.typeId as MinecraftItemTypes)) {
+    if (projectileItems.has(event.itemStack.typeId)) {
       if (!canBypass(player)) {
         event.cancel = true;
-        mc.system.run(() => {
-          setActionBarOverride(player, '§cYou cannot use projectiles here.', 2500);
-        });
+        notifyActionBar(player, '§cYou cannot use projectiles here.');
         return;
       }
     }
@@ -530,9 +511,7 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
   const containerLock = getContainerLockAt(player.dimension.id, block.location);
   if (isDefined(containerLock) && !canAccessLockedContainer(containerLock, player)) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, `§cThis container is locked by ${containerLock.ownerName}.`, 2500);
-    });
+    notifyActionBar(player, `§cThis container is locked by ${containerLock.ownerName}.`);
     return;
   }
 
@@ -546,9 +525,7 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
     for (const loc of checkLocs) {
       if (isProtectedContainerAt(dimId, loc, player)) {
         event.cancel = true;
-        mc.system.run(() => {
-          setActionBarOverride(player, '§cCannot place a hopper minecart beneath a protected container.', 2500);
-        });
+        notifyActionBar(player, '§cCannot place a hopper minecart beneath a protected container.');
         return;
       }
     }
@@ -560,12 +537,11 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
   const blockFlags = getProtectionFlags(block.location, player.dimension.id);
 
   if (isFireStarter) {
-    const globalFireOff = Boolean(getWorldProtectionConfig().globalFlags?.preventFireSpread);
+    const worldConfig = getWorldProtectionConfig();
+    const globalFireOff = Boolean(worldConfig.globalFlags?.preventFireSpread);
     if (globalFireOff && !canBypass(player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cFire starters are disabled globally.', 2500);
-      });
+      notifyActionBar(player, '§cFire starters are disabled globally.');
       return;
     }
 
@@ -580,7 +556,7 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
     const targetLocation = getAdjacentBlockLocation(block.location, blockFace);
     const targetFlags = getProtectionFlags(targetLocation, player.dimension.id);
 
-    const globalPvPOnly = Boolean(getWorldProtectionConfig().globalFlags?.preventPvP);
+    const globalPvPOnly = Boolean(worldConfig.globalFlags?.preventPvP);
     if (
       (blockFlags.preventPvP && !globalPvPOnly) ||
       blockFlags.preventBlockPlacing ||
@@ -594,9 +570,7 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
     ) {
       if (!canBypass(player)) {
         event.cancel = true;
-        mc.system.run(() => {
-          setActionBarOverride(player, '§cYou cannot use fire starters here.', 2500);
-        });
+        notifyActionBar(player, '§cYou cannot use fire starters here.');
         return;
       }
     }
@@ -605,9 +579,7 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
   if (blockFlags.preventBlockInteraction) {
     if (!canBypass(player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cYou cannot interact with blocks here.', 2500);
-      });
+      notifyActionBar(player, '§cYou cannot interact with blocks here.');
       return;
     }
   }
@@ -623,13 +595,10 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
       const actionType = isContainer ? 'container' : 'interact';
       if (!canPlayerModify(player, block.location, player.dimension.id, actionType)) {
         event.cancel = true;
-        mc.system.run(() => {
-          setActionBarOverride(
-            player,
-            `§cThis land is claimed. You cannot access ${isContainer ? 'containers' : 'blocks'} here.`,
-            2500,
-          );
-        });
+        notifyActionBar(
+          player,
+          `§cThis land is claimed. You cannot access ${isContainer ? 'containers' : 'blocks'} here.`,
+        );
         return;
       }
     }
@@ -671,11 +640,7 @@ export function handlePlayerInteractWithEntity(event: mc.PlayerInteractWithEntit
     !canPlayerModify(player, target.location, target.dimension.id, 'interact')
   ) {
     event.cancel = true;
-    mc.system.run(() => {
-      if (player.isValid) {
-        setActionBarOverride(player, '§cYou cannot interact with entities in this claim.', 2500);
-      }
-    });
+    notifyActionBar(player, '§cYou cannot interact with entities in this claim.');
     return;
   }
 
@@ -684,20 +649,21 @@ export function handlePlayerInteractWithEntity(event: mc.PlayerInteractWithEntit
     // Let's allow interaction with players, tameables (wolves, cats, parrots),
     // rideables (horses, donkeys, mules, pigs with saddle, striders)
 
-    if (target.typeId !== MinecraftEntityTypes.Player) {
-      // Allow interactions if it can be tamed or ridden (pets/mounts)
-      const canRide = target.hasComponent(EntityComponentTypes.Rideable);
-      const canTame = target.hasComponent(EntityComponentTypes.Tameable);
-      const tameComp = target.getComponent(EntityComponentTypes.IsTamed) as mc.EntityIsTamedComponent | undefined;
-      const isTamed = isDefined(tameComp?.tamedToPlayerId) || target.hasComponent(EntityComponentTypes.IsTamed);
+    if (target.isValid && target.typeId !== MinecraftEntityTypes.Player) {
+      let canInteractWithAnimal = false;
+      try {
+        const canRide = target.hasComponent(EntityComponentTypes.Rideable);
+        const canTame = target.hasComponent(EntityComponentTypes.Tameable);
+        const tameComp = target.getComponent(EntityComponentTypes.IsTamed) as mc.EntityIsTamedComponent | undefined;
+        const isTamed = isDefined(tameComp?.tamedToPlayerId) || target.hasComponent(EntityComponentTypes.IsTamed);
+        canInteractWithAnimal = canRide || canTame || isTamed;
+      } catch {
+        // Entity invalidated concurrently
+      }
 
-      if (!canRide && !canTame && !isTamed) {
-        if (!canBypass(player)) {
-          event.cancel = true;
-          mc.system.run(() => {
-            setActionBarOverride(player, '§cYou cannot interact with entities here.', 2500);
-          });
-        }
+      if (!canInteractWithAnimal && !canBypass(player)) {
+        event.cancel = true;
+        notifyActionBar(player, '§cYou cannot interact with entities here.');
       }
     }
   }
@@ -724,9 +690,7 @@ export function handleBeforeItemPickup(event: mc.EntityItemPickupBeforeEvent): v
   if (flags.preventItemPickup) {
     if (!canBypass(player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cYou cannot pick up items here.', 2500);
-      });
+      notifyActionBar(player, '§cYou cannot pick up items here.');
     }
   }
 }
@@ -788,9 +752,7 @@ export function handleBeforePlayerItemAttackEntity(event: mc.PlayerItemAttackEnt
     (targetEntity.typeId === MinecraftEntityTypes.Player && hasTeleportProtection(targetEntity.id))
   ) {
     event.cancel = true;
-    mc.system.run(() => {
-      setActionBarOverride(player, '§ePost-teleport protection active — combat locked briefly.', 1500);
-    });
+    notifyActionBar(player, '§ePost-teleport protection active — combat locked briefly.', 1500);
     return;
   }
 
@@ -805,9 +767,7 @@ export function handleBeforePlayerItemAttackEntity(event: mc.PlayerItemAttackEnt
   ) {
     if (!canBypass(player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cPvP is disabled in this area.', 2500);
-      });
+      notifyActionBar(player, '§cPvP is disabled in this area.');
     }
     return;
   }
@@ -818,21 +778,21 @@ export function handleBeforePlayerItemAttackEntity(event: mc.PlayerItemAttackEnt
     !canPlayerModify(player, targetEntity.location, targetEntity.dimension.id, 'interact')
   ) {
     event.cancel = true;
-    mc.system.run(() => {
-      if (player.isValid) {
-        setActionBarOverride(player, '§cYou cannot attack entities in this claim.', 2500);
-      }
-    });
+    notifyActionBar(player, '§cYou cannot attack entities in this claim.');
     return;
   }
 
-  if (flags.preventEntityInteraction && targetEntity.typeId !== MinecraftEntityTypes.Player) {
-    const familyTypes = targetEntity.getComponent(EntityComponentTypes.TypeFamily);
-    if (!familyTypes?.hasTypeFamily('monster') && !canBypass(player)) {
+  if (flags.preventEntityInteraction && targetEntity.isValid && targetEntity.typeId !== MinecraftEntityTypes.Player) {
+    let isMonster = false;
+    try {
+      const familyTypes = targetEntity.getComponent(EntityComponentTypes.TypeFamily);
+      isMonster = Boolean(familyTypes?.hasTypeFamily('monster'));
+    } catch {
+      // Entity invalidated concurrently
+    }
+    if (!isMonster && !canBypass(player)) {
       event.cancel = true;
-      mc.system.run(() => {
-        setActionBarOverride(player, '§cYou cannot attack non-hostile entities here.', 2500);
-      });
+      notifyActionBar(player, '§cYou cannot attack non-hostile entities here.');
     }
   }
 }
@@ -845,6 +805,9 @@ export function handleBeforePlayerItemAttackEntity(event: mc.PlayerItemAttackEnt
 export function handleBeforeEntityHurt(event: mc.EntityHurtBeforeEvent): void {
   const { damageSource } = event;
   const victim = event.hurtEntity;
+  if (!isDefined(victim) || !victim.isValid) {
+    return;
+  }
 
   if (victim.typeId === MinecraftEntityTypes.Player && hasTeleportProtection(victim.id)) {
     event.cancel = true;
@@ -874,10 +837,6 @@ export function handleBeforeEntityHurt(event: mc.EntityHurtBeforeEvent): void {
     hasTeleportProtection(damager.id)
   ) {
     event.cancel = true;
-    return;
-  }
-
-  if (!victim.isValid) {
     return;
   }
 
@@ -924,18 +883,7 @@ export function handleBeforeEntityHurt(event: mc.EntityHurtBeforeEvent): void {
     return;
   }
 
-  const damagingEntity = damageSource.damagingEntity;
-
-  // Helper to get actual attacker (e.g., owner of projectile)
-  let attacker: mc.Entity | undefined = damagingEntity;
-  if (isDefined(damagingEntity) && damagingEntity.isValid) {
-    try {
-      const projectileComponent = damagingEntity.getComponent(EntityComponentTypes.Projectile);
-      attacker = projectileComponent?.owner ?? damagingEntity;
-    } catch {
-      // Ignore
-    }
-  }
+  const attacker: mc.Entity | undefined = damager;
 
   const victimClaim = getEnforcedClaimAt(player.location, player.dimension.id);
   const victimClaimPreventPvP = isDefined(victimClaim) && victimClaim.flags?.allowPvP === false;

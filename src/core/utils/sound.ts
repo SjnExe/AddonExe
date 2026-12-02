@@ -21,10 +21,14 @@ interface SoundEventConfig {
  * @param options Options for the sound.
  */
 export function playSound(player: mc.Player, soundId: string, options: mc.PlayerSoundOptions = {}): void {
+  if (!player.isValid) {
+    return;
+  }
   try {
     player.playSound(soundId, options);
   } catch (error: unknown) {
-    errorLog(`Failed to play sound "${soundId}" for player ${player.name}: ${String(error)}`);
+    const pName = player.isValid ? player.name : 'Unknown';
+    errorLog(`Failed to play sound "${soundId}" for player ${pName}: ${String(error)}`);
   }
 }
 
@@ -35,6 +39,9 @@ export function playSound(player: mc.Player, soundId: string, options: mc.Player
  * @param soundEventKey The key of the sound event in the config.
  */
 export function playSoundFromConfig(player: mc.Player, soundEventKey: string): void {
+  if (!player.isValid) {
+    return;
+  }
   try {
     const config = getConfig() as SoundEventConfig;
     const soundEvent = config.soundEvents?.[soundEventKey];

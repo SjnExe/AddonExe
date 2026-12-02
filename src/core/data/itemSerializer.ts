@@ -26,8 +26,16 @@ export interface SerializedItem {
   containerItems?: { slot: number; item: SerializedItem }[];
 }
 
-/** Serializes an ItemStack into a JSON-compatible object. Warning: Does not support container contents (Shulker Boxes). */
-export function serializeItem(itemStack: mc.ItemStack): SerializedItem {
+const maxContainerDepth = 16;
+
+/**
+ * Serializes an ItemStack into a JSON-compatible object.
+ *
+ * @param itemStack ItemStack instance to serialize.
+ * @param depth Current container recursion depth.
+ * @returns Serialized item representation.
+ */
+export function serializeItem(itemStack: mc.ItemStack, depth = 0): SerializedItem {
   const serialized: SerializedItem = {
     typeId: itemStack.typeId,
     amount: itemStack.amount,
@@ -43,24 +51,33 @@ export function serializeItem(itemStack: mc.ItemStack): SerializedItem {
   }
 
   // Durability
-  const durability = itemStack.getComponent(ItemComponentTypes.Durability) as mc.ItemDurabilityComponent;
-  if (isDefined(durability)) {
-    serialized.durability = {
-      damage: durability.damage,
-      max: durability.maxDurability,
-    };
+  try {
+    const durability = itemStack.getComponent(ItemComponentTypes.Durability) as mc.ItemDurabilityComponent | undefined;
+    if (isDefined(durability)) {
+      serialized.durability = {
+        damage: durability.damage,
+        max: durability.maxDurability,
+      };
+    }
+  } catch {
+    // Ignore if durability component is unavailable
   }
 
   // Enchantments
-  const enchantable = itemStack.getComponent(ItemComponentTypes.Enchantable) as mc.ItemEnchantableComponent;
-  if (isDefined(enchantable)) {
-    const enchants = enchantable.getEnchantments();
-    if (enchants.length > 0) {
-      serialized.enchantments = enchants.map((e) => ({
-        id: e.type.id,
-        level: e.level,
-      }));
+  try {
+    const enchantable = itemStack.getComponent(ItemComponentTypes.Enchantable) as
+      mc.ItemEnchantableComponent | undefined;
+    if (isDefined(enchantable)) {
+      const enchants = enchantable.getEnchantments();
+      if (enchants.length > 0) {
+        serialized.enchantments = enchants.map((e) => ({
+          id: e.type.id,
+          level: e.level,
+        }));
+      }
     }
+  } catch {
+    // Ignore if enchantable component is unavailable
   }
 
   // Keep on Death
@@ -116,22 +133,32 @@ export function serializeItem(itemStack: mc.ItemStack): SerializedItem {
       for (let i = 0; i < container.size; i++) {
         const slotItem = container.getItem(i);
         if (isDefined(slotItem)) {
-          containerItems.push({ slot: i, item: serializeItem(slotItem) });
+          if (depth >= maxContainerDepth) {
+            throw new Error(`Container nesting exceeds maximum depth (${maxContainerDepth}).`);
+          }
+          containerItems.push({ slot: i, item: serializeItem(slotItem, depth + 1) });
         }
       }
       if (containerItems.length > 0) {
         serialized.containerItems = containerItems;
       }
     }
-  } catch {
+  } catch (error: unknown) {
+    if (error instanceof Error && error.message.includes('maximum depth')) {
+      throw error;
+    }
     // Ignore if item does not have an inventory component
   }
 
   return serialized;
 }
 
-/** Deserializes a SerializedItem back into an ItemStack. */
-
+/**
+ * Deserializes a SerializedItem back into an ItemStack.
+ *
+ * @param data Serialized item payload.
+ * @returns Reconstructed ItemStack, or undefined if the item type is unavailable.
+ */
 export function deserializeItem(data: SerializedItem): mc.ItemStack | undefined {
   try {
     const itemType =
@@ -141,7 +168,8 @@ export function deserializeItem(data: SerializedItem): mc.ItemStack | undefined 
       return undefined;
     }
 
-    const itemStack = new mc.ItemStack(itemType as mc.ItemType | string, data.amount);
+    const safeAmount = Number.isFinite(data.amount) ? Math.max(1, Math.floor(data.amount)) : 1;
+    const itemStack = new mc.ItemStack(itemType as mc.ItemType | string, safeAmount);
 
     if (isNonEmptyString(data.nameTag)) {
       itemStack.nameTag = data.nameTag;
@@ -162,7 +190,11 @@ export function deserializeItem(data: SerializedItem): mc.ItemStack | undefined 
     }
 
     // Enchantments
-    if (isDefined(data.enchantments)) {
+    if (
+      isDefined(data.enchantments) &&
+      isDefined(mc.EnchantmentTypes) &&
+      typeof mc.EnchantmentTypes.get === 'function'
+    ) {
       const enchantable = itemStack.getComponent(ItemComponentTypes.Enchantable) as mc.ItemEnchantableComponent;
       if (isDefined(enchantable)) {
         for (const enc of data.enchantments) {

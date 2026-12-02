@@ -23,6 +23,7 @@ export class StorageManager {
     const backupShards: (string | undefined)[] = [];
     let backupCompleted = false;
     try {
+      const jsonString = JSON.stringify(data);
       previousMeta = mc.world.getDynamicProperty(`${this.dbName}:meta`);
       const backupCount = typeof previousMeta === 'number' ? previousMeta : 0;
       for (let i = 0; i < backupCount; i++) {
@@ -30,7 +31,6 @@ export class StorageManager {
       }
       backupCompleted = true;
 
-      const jsonString = JSON.stringify(data);
       const totalLength = jsonString.length;
       const chunks = Math.ceil(totalLength / chunkSize);
 
@@ -116,10 +116,6 @@ export class StorageManager {
       const totalLength = jsonString.length;
       const chunks = Math.ceil(totalLength / chunkSize);
 
-      // Save chunk count
-      mc.world.setDynamicProperty(`${this.dbName}:meta`, chunks);
-      yield;
-
       for (let i = 0; i < chunks; i++) {
         const chunk = jsonString.slice(i * chunkSize, (i + 1) * chunkSize);
         mc.world.setDynamicProperty(`${this.dbName}:${i}`, chunk);
@@ -127,6 +123,10 @@ export class StorageManager {
           yield;
         } // Yield every 2 chunks
       }
+
+      // Update chunk count only after all shards are written
+      mc.world.setDynamicProperty(`${this.dbName}:meta`, chunks);
+      yield;
 
       // Cleanup old chunks
       let nextIndex = chunks;
@@ -138,7 +138,10 @@ export class StorageManager {
         }
       }
     } catch (error) {
-      errorLog(`[StorageManager] Failed to saveJob ${this.dbName}`, error);
+      const msg = String(error);
+      if (!msg.includes('cannot be used in early execution')) {
+        errorLog(`[StorageManager] Failed to saveJob ${this.dbName}`, error);
+      }
     }
   }
 
@@ -179,14 +182,14 @@ export class StorageManager {
    * Update a specific portion of the stored data without replacing it entirely. Only works if the stored data is an
    * object.
    */
-  update<T>(partialData: Partial<T>): void {
+  update<T>(partialData: Partial<T>): boolean {
     const currentData = this.load<T>();
     if (currentData && typeof currentData === 'object' && !Array.isArray(currentData)) {
       const updatedData = { ...currentData, ...partialData };
-      this.save(updatedData);
-    } else {
-      errorLog(`[StorageManager] Cannot update non-object data for ${this.dbName}`);
+      return this.save(updatedData);
     }
+    errorLog(`[StorageManager] Cannot update non-object data for ${this.dbName}`);
+    return false;
   }
 
   /** Deletes all data associated with this storage instance. */
@@ -197,6 +200,12 @@ export class StorageManager {
 
       for (let i = 0; i < chunks; i++) {
         mc.world.setDynamicProperty(`${this.dbName}:${i}`, undefined);
+      }
+      // Clean up any orphaned shards beyond meta (or when meta was missing/corrupt)
+      let extraIndex = chunks;
+      while (mc.world.getDynamicProperty(`${this.dbName}:${extraIndex}`) !== undefined) {
+        mc.world.setDynamicProperty(`${this.dbName}:${extraIndex}`, undefined);
+        extraIndex++;
       }
       mc.world.setDynamicProperty(`${this.dbName}:meta`, undefined);
       // Try legacy clean up too

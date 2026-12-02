@@ -60,7 +60,15 @@ export function isDeepEqual(a: unknown, b: unknown, map = new WeakMap<object, un
   return true;
 }
 
-/** Deeply merges the properties of a source object into a target object. */
+const unsafeObjectKeys = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Deeply merges the properties of a source object into a target object.
+ *
+ * @param target Base object to merge into.
+ * @param source Source object providing override properties.
+ * @returns Merged object.
+ */
 export function deepMerge(target: unknown, source: unknown): unknown {
   if (!isObject(target) || !isObject(source)) {
     return target;
@@ -68,6 +76,9 @@ export function deepMerge(target: unknown, source: unknown): unknown {
   const output: Record<string, unknown> = { ...target };
 
   for (const key of Object.keys(source)) {
+    if (unsafeObjectKeys.has(key)) {
+      continue;
+    }
     const sourceValue = source[key];
     const targetValue = target[key];
 
@@ -99,11 +110,22 @@ export function getValueFromPath(obj: unknown, pathStr: string): unknown {
   return current;
 }
 
-/** Sets a nested value in an object using a dot-notation string path. */
+/**
+ * Sets a nested value in an object using a dot-notation string path.
+ *
+ * @param obj Target object to mutate.
+ * @param pathStr Dot-separated property path.
+ * @param value Value to assign at the target path.
+ */
 export function setValueByPath(obj: unknown, pathStr: string, value: unknown): void {
   const keys = pathStr.split('.');
   const lastKey = keys.pop();
-  if (!isNonEmptyString(lastKey) || !isObject(obj)) {
+  if (
+    !isNonEmptyString(lastKey) ||
+    unsafeObjectKeys.has(lastKey) ||
+    keys.some((k) => unsafeObjectKeys.has(k)) ||
+    !isObject(obj)
+  ) {
     return;
   }
   let lastObj = obj;
@@ -116,7 +138,13 @@ export function setValueByPath(obj: unknown, pathStr: string, value: unknown): v
   lastObj[lastKey] = value;
 }
 
-/** Creates a deep clone of an object or primitive. */
+/**
+ * Creates a deep clone of an object or primitive, filtering unsafe prototype-pollution keys.
+ *
+ * @param obj Value to clone.
+ * @param hash WeakMap tracking circular references.
+ * @returns Deeply cloned value.
+ */
 export function deepClone<T>(obj: T, hash?: WeakMap<object, unknown>): T {
   if (obj === null || typeof obj !== 'object') {
     return obj;
@@ -148,6 +176,9 @@ export function deepClone<T>(obj: T, hash?: WeakMap<object, unknown>): T {
 
   const record = obj as Record<string, unknown>;
   for (const key of Object.keys(record)) {
+    if (unsafeObjectKeys.has(key)) {
+      continue;
+    }
     result[key] = deepClone(record[key], seen);
   }
   return result as T;

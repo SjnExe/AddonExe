@@ -105,6 +105,12 @@ export async function showRulesAndLinksConfigHub(player: mc.Player): Promise<voi
   await form.show(player);
 }
 
+/**
+ * Displays the admin panel for adding, editing, and deleting server rules.
+ *
+ * @param player Admin player instance.
+ * @param returnTo Navigation target for the Back button.
+ */
 export async function showRulesAdminPanel(player: mc.Player, returnTo: 'profile' | 'config' = 'config'): Promise<void> {
   const config = getConfig();
   const rules = [...config.serverInfo.rules];
@@ -117,6 +123,9 @@ export async function showRulesAdminPanel(player: mc.Player, returnTo: 'profile'
         .textField('text', 'Rule Text', `§e${rules.length + 1}. §rNew rule...`, '')
         .submitButton('Add Rule');
       const res = await modal.show(player);
+      if (player.isValid === false) {
+        return;
+      }
       if (res && isNonEmptyString(res.text)) {
         rules.push(res.text.trim());
         updateMultipleConfig({ 'serverInfo.rules': rules });
@@ -133,6 +142,9 @@ export async function showRulesAdminPanel(player: mc.Player, returnTo: 'profile'
         .toggle('deleteRule', '§cDelete this rule', false)
         .submitButton('Save');
       const res = await modal.show(player);
+      if (player.isValid === false) {
+        return;
+      }
       if (res) {
         if (res.deleteRule) {
           rules.splice(idx, 1);
@@ -159,6 +171,12 @@ export async function showRulesAdminPanel(player: mc.Player, returnTo: 'profile'
   await form.show(player);
 }
 
+/**
+ * Displays the admin panel for adding, editing, and deleting helpful links.
+ *
+ * @param player Admin player instance.
+ * @param returnTo Navigation target for the Back button.
+ */
 export async function showHelpfulLinksAdminPanel(
   player: mc.Player,
   returnTo: 'profile' | 'config' = 'config',
@@ -175,6 +193,9 @@ export async function showHelpfulLinksAdminPanel(
         .textField('url', 'URL', 'https://discord.gg/...', '')
         .submitButton('Add Link');
       const res = await modal.show(player);
+      if (player.isValid === false) {
+        return;
+      }
       if (res && isNonEmptyString(res.title) && isNonEmptyString(res.url)) {
         links.push({ title: res.title.trim(), url: res.url.trim() });
         updateMultipleConfig({ 'serverInfo.helpfulLinks': links });
@@ -191,6 +212,9 @@ export async function showHelpfulLinksAdminPanel(
         .toggle('deleteLink', '§cDelete this link', false)
         .submitButton('Save');
       const res = await modal.show(player);
+      if (player.isValid === false) {
+        return;
+      }
       if (res) {
         if (res.deleteLink) {
           links.splice(idx, 1);

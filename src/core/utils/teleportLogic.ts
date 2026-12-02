@@ -145,8 +145,14 @@ export function startTeleportWarmup(
 
   hurtListener = (event: mc.EntityHurtAfterEvent) => {
     if (event.hurtEntity.id === player.id) {
-      setActionBarOverride(player, '§cTeleport canceled because you took damage.', 3000);
-      playSound(player, 'note.bass', { volume: 1, pitch: 0.5 });
+      if (player.isValid) {
+        try {
+          setActionBarOverride(player, '§cTeleport canceled because you took damage.', 3000);
+          playSound(player, 'note.bass', { volume: 1, pitch: 0.5 });
+        } catch {
+          // Ignore feedback errors
+        }
+      }
       cancel();
     }
   };
@@ -205,12 +211,13 @@ export function startTeleportWarmup(
         setActionBarOverride(player, '§aTeleporting...', 2000);
         playSound(player, 'random.levelup', { volume: 0.5, pitch: 1 });
         cleanup();
-        if (onWarmupComplete() !== false) {
+        if (onWarmupComplete() !== false && player.isValid) {
           grantTeleportProtection(player);
         }
       }
     } catch (error: unknown) {
-      errorLog(`[Warmup] Error during warmup interval for ${player.name}: ${String(error)}`);
+      const pName = player.isValid ? player.name : 'Unknown';
+      errorLog(`[Warmup] Error during warmup interval for ${pName}: ${String(error)}`);
       cancel();
     }
   }, 20);
