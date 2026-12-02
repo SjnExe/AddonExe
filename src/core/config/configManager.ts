@@ -15,9 +15,16 @@ const updateCallbacks: ((config: typeof Config) => void)[] = [];
  * Registers a listener to be notified when the main server configuration changes.
  *
  * @param callback Callback receiving the updated configuration object.
+ * @returns Unsubscribe function to remove the listener.
  */
-export function onConfigUpdated(callback: (config: typeof Config) => void): void {
+export function onConfigUpdated(callback: (config: typeof Config) => void): () => void {
   updateCallbacks.push(callback);
+  return () => {
+    const idx = updateCallbacks.indexOf(callback);
+    if (idx !== -1) {
+      updateCallbacks.splice(idx, 1);
+    }
+  };
 }
 
 function notifyCallbacks(): void {
@@ -54,6 +61,8 @@ export async function initializeConfigManager(isMigration: boolean): Promise<voi
     configs.loadLandClaimConfig(isMigration),
     configs.loadGamesConfig(isMigration),
     configs.loadWordleConfig(isMigration),
+    configs.loadGameplayConfig(isMigration),
+    configs.loadItemBlacklistConfig(isMigration),
     Promise.resolve().then(() => configs.loadAnticheatConfig(isMigration)),
   ]);
 }
@@ -80,6 +89,7 @@ export const reloadConfig = () => {
 
 /** Clears or resets the main config manager for test isolation. */
 export function _clearMainConfigManagerForTest(): void {
+  updateCallbacks.length = 0;
   if (isDefined(mainConfigManager) && typeof mainConfigManager.set === 'function') {
     try {
       mainConfigManager.set(deepClone(defaultConfigSnapshot));
@@ -115,7 +125,10 @@ export async function resetConfigSection(
   const { configResetRegistry, configResetCallbacks } = await import('@core/config/configurations.js');
 
   if (sectionKey === 'all') {
-    const resetPromises = [mainConfigManager.reset()];
+    const resetPromises: Promise<void>[] = [];
+    if (isDefined(mainConfigManager)) {
+      resetPromises.push(mainConfigManager.reset());
+    }
     for (const config of Object.values(configResetRegistry)) {
       resetPromises.push(config.reset());
     }

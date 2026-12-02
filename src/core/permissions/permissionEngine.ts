@@ -20,7 +20,26 @@ interface PlayerPermissionCacheEntry {
   wildcards: CompiledWildcard[];
   tick: number;
   resolvedCache: Map<string, boolean>;
+  hasOwnerAccess: boolean;
+  hasAdminAccess: boolean;
 }
+
+const adminCorePermissions = new Set<string>([
+  'cmd.ban.admin',
+  'cmd.unban.admin',
+  'cmd.tp.admin',
+  'cmd.warp.admin',
+  'cmd.setbalance.admin',
+  'cmd.rank.admin',
+  'cmd.gamemode.admin',
+  'cmd.gamemode.builder',
+  'cmd.gmc.builder',
+  'cmd.gms.builder',
+  'ui.panel.admin',
+  'ui.panel.mod',
+  'group.admin',
+  'group.mod',
+]);
 
 const rankCache = new Map<string, Record<string, boolean>>();
 const playerMapCache = new Map<string, PlayerPermissionCacheEntry>();
@@ -110,6 +129,12 @@ function getRankMap(rankId: string): Record<string, boolean> {
   return map;
 }
 
+/**
+ * Resolves all active rank definitions for a player, sorted by priority.
+ *
+ * @param player Target player instance.
+ * @returns Priority-sorted list of active rank definitions.
+ */
 export function getPlayerRanks(player: mc.Player): RankDefinition[] {
   const pData = playerDataManager.getPlayer(player.id);
 
@@ -127,10 +152,12 @@ export function getPlayerRanks(player: mc.Player): RankDefinition[] {
     return acc;
   }, []);
 
+  const seenRankIds = new Set<string>(ranks.map((r) => r.id));
   const allRanks = rankManager.getAllRanks();
   for (const rank of allRanks) {
-    if (!ranks.includes(rank) && evaluateRankConditions(player, rank, ranks.length)) {
+    if (!seenRankIds.has(rank.id) && evaluateRankConditions(player, rank, ranks.length)) {
       ranks.push(rank);
+      seenRankIds.add(rank.id);
     }
   }
 
@@ -163,6 +190,12 @@ function evaluateRankConditions(player: mc.Player, rank: RankDefinition, assigne
   return true;
 }
 
+/**
+ * Computes or retrieves the cached permission map and wildcard matchers for a player.
+ *
+ * @param player Target player instance.
+ * @returns Cached permission entry for the current tick window.
+ */
 export function calculatePlayerMap(player: mc.Player): PlayerPermissionCacheEntry {
   const currentTick = mc.system.currentTick;
   const cached = playerMapCache.get(player.id);
@@ -192,8 +225,17 @@ export function calculatePlayerMap(player: mc.Player): PlayerPermissionCacheEntr
     }
   }
 
+  const hasOwnerAccess = ranks.some((r) => r.id === 'owner' || r.allow?.includes('*'));
+  const hasAdminAccess = !hasOwnerAccess && ranks.some((r) => r.id === 'admin');
   const resolvedCache = new Map<string, boolean>();
-  const entry: PlayerPermissionCacheEntry = { map: playerMap, wildcards, tick: currentTick, resolvedCache };
+  const entry: PlayerPermissionCacheEntry = {
+    map: playerMap,
+    wildcards,
+    tick: currentTick,
+    resolvedCache,
+    hasOwnerAccess,
+    hasAdminAccess,
+  };
   playerMapCache.set(player.id, entry);
   return entry;
 }
@@ -208,36 +250,23 @@ function getShortNodeCandidate(node: string, nSegs: string[]): string | undefine
   return undefined;
 }
 
+/**
+ * Checks whether a player holds a given permission node.
+ *
+ * @param player Target player instance.
+ * @param node Permission node string to evaluate.
+ * @returns True if granted, false otherwise.
+ */
 export function hasPermission(player: mc.Player, node: string): boolean {
-  const ranks = getPlayerRanks(player);
+  const { map: playerMap, wildcards, resolvedCache, hasOwnerAccess, hasAdminAccess } = calculatePlayerMap(player);
 
-  if (ranks.some((r) => r.id === 'owner' || r.allow?.includes('*'))) {
+  if (hasOwnerAccess) {
     return true;
   }
 
-  if (ranks.some((r) => r.id === 'admin')) {
-    const adminCorePermissions = [
-      'cmd.ban.admin',
-      'cmd.unban.admin',
-      'cmd.tp.admin',
-      'cmd.warp.admin',
-      'cmd.setbalance.admin',
-      'cmd.rank.admin',
-      'cmd.gamemode.admin',
-      'cmd.gamemode.builder',
-      'cmd.gmc.builder',
-      'cmd.gms.builder',
-      'ui.panel.admin',
-      'ui.panel.mod',
-      'group.admin',
-      'group.mod',
-    ];
-    if (adminCorePermissions.includes(node)) {
-      return true;
-    }
+  if (hasAdminAccess && adminCorePermissions.has(node)) {
+    return true;
   }
-
-  const { map: playerMap, wildcards, resolvedCache } = calculatePlayerMap(player);
 
   if (playerMap[node] !== undefined) {
     return playerMap[node];

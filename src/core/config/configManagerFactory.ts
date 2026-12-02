@@ -121,8 +121,9 @@ export default function createConfigManager<T>(
   }
 
   function updateConfig(pathStr: string, value: unknown): void {
-    setValueByPath(currentConfig, pathStr, value);
-    saveConfig();
+    const candidate = deepClone(currentConfig);
+    setValueByPath(candidate as Record<string, unknown>, pathStr, value);
+    setConfig(candidate);
   }
 
   function updateMultipleConfig(updates: Record<string, unknown>): boolean {

@@ -90,7 +90,7 @@ const worldProtAcc = createConfigAccessors(
       invalidateProtectionZoneCache();
     },
     onSave: () => {
-      void import('@core/events/protectionService.js').then((m) => m.invalidateProtectionZoneCache());
+      void import('@core/events/protectionService.js').then((m) => m.invalidateProtectionZoneCache()).catch(() => {});
     },
   },
 );
@@ -107,7 +107,8 @@ const shopAcc = createConfigAccessors('shop', 'exe:shopConfig:current', shopConf
     invalidateShopHydration();
   },
   onSave: () => {
-    void import('@features/economy/shop/manager.js').then((m) => m.invalidateShopLookupCache());
+    void import('@features/economy/shop/manager.js').then((m) => m.invalidateShopLookupCache()).catch(() => {});
+    void import('@features/economy/shop/utils.js').then((m) => m.invalidateShopHydration()).catch(() => {});
   },
 });
 export const loadShopConfig = shopAcc.load;
@@ -259,22 +260,18 @@ export const getGameplayConfig = gameplayAcc.get;
  * @param newConfig Updated gameplay configuration or partial updates.
  */
 export const saveGameplayConfig = (newConfig: Partial<GameplayConfig>): void => {
+  const current = gameplayAcc.get();
   const merged: GameplayConfig = {
     customKnockback:
-      typeof newConfig?.customKnockback === 'boolean'
-        ? newConfig.customKnockback
-        : defaultGameplayConfig.customKnockback,
+      typeof newConfig?.customKnockback === 'boolean' ? newConfig.customKnockback : current.customKnockback,
     knockbackScale:
       typeof newConfig?.knockbackScale === 'number' && Number.isFinite(newConfig.knockbackScale)
         ? Math.max(0, Math.min(5.0, newConfig.knockbackScale))
-        : defaultGameplayConfig.knockbackScale,
+        : current.knockbackScale,
     preventFallDamage:
-      typeof newConfig?.preventFallDamage === 'boolean'
-        ? newConfig.preventFallDamage
-        : defaultGameplayConfig.preventFallDamage,
-    keepInventory:
-      typeof newConfig?.keepInventory === 'boolean' ? newConfig.keepInventory : defaultGameplayConfig.keepInventory,
-    voidRescue: typeof newConfig?.voidRescue === 'boolean' ? newConfig.voidRescue : defaultGameplayConfig.voidRescue,
+      typeof newConfig?.preventFallDamage === 'boolean' ? newConfig.preventFallDamage : current.preventFallDamage,
+    keepInventory: typeof newConfig?.keepInventory === 'boolean' ? newConfig.keepInventory : current.keepInventory,
+    voidRescue: typeof newConfig?.voidRescue === 'boolean' ? newConfig.voidRescue : current.voidRescue,
   };
   gameplayAcc.save(merged);
 };
@@ -343,7 +340,7 @@ export function registerConfigResetCallback(key: string, callback: (player?: mc.
 /** Clears cached configuration managers and lookup caches for isolated unit tests. */
 export function _clearConfigManagersForTest(): void {
   managers.clear();
-  void import('@features/economy/shop/manager.js').then((m) => m.invalidateShopLookupCache());
+  void import('@features/economy/shop/manager.js').then((m) => m.invalidateShopLookupCache()).catch(() => {});
 }
 
 /** Reloads all registered configuration managers from persistent storage. */

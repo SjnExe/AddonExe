@@ -59,7 +59,7 @@ export function reloadRanks() {
 
   // Clear cache on reload
   rankCache.clear();
-  import('@core/permissions/permissionEngine.js').then((m) => m.invalidateAllRankCaches()).catch(() => {});
+  permissionEngine.invalidateAllRankCaches();
   debugLog(`[RankManager] Reloaded and sorted ${sortedRanks.length} ranks.`);
 }
 
@@ -230,7 +230,11 @@ export function getRankById(rankId: string): RankDefinition | undefined {
   return rank;
 }
 
-/** Gets all rank definitions. */
+/**
+ * Gets all rank definitions.
+ *
+ * @returns Array of rank definitions.
+ */
 export function getAllRanks(): RankDefinition[] {
   return getRanksConfig().rankDefinitions;
 }

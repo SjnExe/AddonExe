@@ -1,11 +1,12 @@
 import { getConfig, initializeConfigManager } from '@core/config/configManager.js';
-import { dataManager, loadPersistentData } from '@core/data/dataManager.js';
+import { dataManager, loadPersistentData, saveAllData } from '@core/data/dataManager.js';
 import { initializeMigration } from '@core/data/migrationManager.js';
 import { initializePlayerCache } from '@core/data/playerCache.js';
 import { cleanupPlayerDataManager } from '@core/data/playerDataManager.js';
 import { cleanupEventManager, initializeEventManager } from '@core/events/eventManager.js';
 import * as rankManager from '@core/permissions/rankManager.js';
 import { featureRegistry } from '@core/services/featureRegistry.js';
+import { serviceLocator } from '@core/services/serviceLocator.js';
 import { escapeBedrockPercent, reinitializeOnlinePlayers } from '@core/utils/index.js';
 import { errorLog, infoLog, setLogLevel } from '@core/utils/logger.js';
 import { cleanupTimers } from '@core/utils/timerManager.js';
@@ -26,6 +27,29 @@ loadCommands().catch((error: unknown) => {
 
 /** Initializes the addon. This function should be called once at startup. */
 let percentPatchApplied = false;
+
+function sanitizeChatMessage(message: string | mc.RawMessage): string | mc.RawMessage {
+  if (typeof message === 'string') {
+    return escapeBedrockPercent(message);
+  }
+  if (message !== null && typeof message === 'object') {
+    const clone: mc.RawMessage = { ...message };
+    if (typeof clone.text === 'string') {
+      clone.text = escapeBedrockPercent(clone.text);
+    }
+    if (Array.isArray(clone.rawtext)) {
+      clone.rawtext = clone.rawtext.map((part) => sanitizeChatMessage(part) as mc.RawMessage);
+    }
+    return clone;
+  }
+  return message;
+}
+
+/** Resets the Bedrock percent chat patch flag for isolated unit tests. */
+export function _resetPercentPatchForTest(): void {
+  percentPatchApplied = false;
+}
+
 function installBedrockPercentChatPatch(): void {
   if (percentPatchApplied || 'mockImplementation' in mc.world.sendMessage) {
     return;
@@ -35,15 +59,19 @@ function installBedrockPercentChatPatch(): void {
     const origPlayerSend = mc.Player.prototype.sendMessage;
     if (typeof origPlayerSend === 'function') {
       mc.Player.prototype.sendMessage = function (message: Parameters<typeof origPlayerSend>[0]) {
-        const safeMsg = typeof message === 'string' ? escapeBedrockPercent(message) : message;
-        return origPlayerSend.call(this, safeMsg);
+        const safeMsg = Array.isArray(message)
+          ? message.map((m) => (typeof m === 'string' ? escapeBedrockPercent(m) : sanitizeChatMessage(m)))
+          : sanitizeChatMessage(message as string | mc.RawMessage);
+        return origPlayerSend.call(this, safeMsg as Parameters<typeof origPlayerSend>[0]);
       };
     }
     const origWorldSend = mc.world.sendMessage.bind(mc.world);
     if (typeof origWorldSend === 'function') {
       mc.world.sendMessage = (message: Parameters<typeof origWorldSend>[0]) => {
-        const safeMsg = typeof message === 'string' ? escapeBedrockPercent(message) : message;
-        return origWorldSend(safeMsg);
+        const safeMsg = Array.isArray(message)
+          ? message.map((m) => (typeof m === 'string' ? escapeBedrockPercent(m) : sanitizeChatMessage(m)))
+          : sanitizeChatMessage(message as string | mc.RawMessage);
+        return origWorldSend(safeMsg as Parameters<typeof origWorldSend>[0]);
       };
     }
   } catch {
@@ -105,12 +133,18 @@ export { updateAllPlayerRanks } from '@core/permissions/rankManager.js';
 
 function cleanupAddon() {
   infoLog('[AddonExe] SCRIPT_UNLOAD detected. Cleaning up timers and events...');
+  try {
+    saveAllData({ log: true });
+  } catch (error) {
+    errorLog('[AddonExe] Failed to save data during cleanup:', error);
+  }
   cleanupSpawnProtection();
   cleanupFloatingText();
   cleanupPlayerDataManager();
   sidebarManager.cleanup();
   cleanupLeaderboardManager();
   cleanupEventManager();
+  serviceLocator.clearServices();
   cleanupTimers();
   infoLog('[AddonExe] Cleanup complete. The script will now unload.');
 }
