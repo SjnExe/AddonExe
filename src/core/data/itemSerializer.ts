@@ -26,7 +26,7 @@ export interface SerializedItem {
   containerItems?: { slot: number; item: SerializedItem }[];
 }
 
-const maxContainerDepth = 3;
+const maxContainerDepth = 16;
 
 /**
  * Serializes an ItemStack into a JSON-compatible object.
@@ -125,25 +125,29 @@ export function serializeItem(itemStack: mc.ItemStack, depth = 0): SerializedIte
   }
 
   // Container Contents (1.26.60+ Shulker Box ItemInventoryComponent support)
-  if (depth < maxContainerDepth) {
-    try {
-      const invComp = itemStack.getComponent(ItemComponentTypes.Inventory) as mc.ItemInventoryComponent | undefined;
-      const container = invComp?.container;
-      if (isDefined(container)) {
-        const containerItems: { slot: number; item: SerializedItem }[] = [];
-        for (let i = 0; i < container.size; i++) {
-          const slotItem = container.getItem(i);
-          if (isDefined(slotItem)) {
-            containerItems.push({ slot: i, item: serializeItem(slotItem, depth + 1) });
+  try {
+    const invComp = itemStack.getComponent(ItemComponentTypes.Inventory) as mc.ItemInventoryComponent | undefined;
+    const container = invComp?.container;
+    if (isDefined(container)) {
+      const containerItems: { slot: number; item: SerializedItem }[] = [];
+      for (let i = 0; i < container.size; i++) {
+        const slotItem = container.getItem(i);
+        if (isDefined(slotItem)) {
+          if (depth >= maxContainerDepth) {
+            throw new Error(`Container nesting exceeds maximum depth (${maxContainerDepth}).`);
           }
-        }
-        if (containerItems.length > 0) {
-          serialized.containerItems = containerItems;
+          containerItems.push({ slot: i, item: serializeItem(slotItem, depth + 1) });
         }
       }
-    } catch {
-      // Ignore if item does not have an inventory component
+      if (containerItems.length > 0) {
+        serialized.containerItems = containerItems;
+      }
     }
+  } catch (error: unknown) {
+    if (error instanceof Error && error.message.includes('maximum depth')) {
+      throw error;
+    }
+    // Ignore if item does not have an inventory component
   }
 
   return serialized;

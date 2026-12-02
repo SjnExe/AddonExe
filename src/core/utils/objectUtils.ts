@@ -120,14 +120,16 @@ export function getValueFromPath(obj: unknown, pathStr: string): unknown {
 export function setValueByPath(obj: unknown, pathStr: string, value: unknown): void {
   const keys = pathStr.split('.');
   const lastKey = keys.pop();
-  if (!isNonEmptyString(lastKey) || unsafeObjectKeys.has(lastKey) || !isObject(obj)) {
+  if (
+    !isNonEmptyString(lastKey) ||
+    unsafeObjectKeys.has(lastKey) ||
+    keys.some((k) => unsafeObjectKeys.has(k)) ||
+    !isObject(obj)
+  ) {
     return;
   }
   let lastObj = obj;
   for (const key of keys) {
-    if (unsafeObjectKeys.has(key)) {
-      return;
-    }
     if (!isDefined(lastObj[key]) || !isObject(lastObj[key])) {
       lastObj[key] = {};
     }
@@ -136,7 +138,13 @@ export function setValueByPath(obj: unknown, pathStr: string, value: unknown): v
   lastObj[lastKey] = value;
 }
 
-/** Creates a deep clone of an object or primitive. */
+/**
+ * Creates a deep clone of an object or primitive, filtering unsafe prototype-pollution keys.
+ *
+ * @param obj Value to clone.
+ * @param hash WeakMap tracking circular references.
+ * @returns Deeply cloned value.
+ */
 export function deepClone<T>(obj: T, hash?: WeakMap<object, unknown>): T {
   if (obj === null || typeof obj !== 'object') {
     return obj;
@@ -168,6 +176,9 @@ export function deepClone<T>(obj: T, hash?: WeakMap<object, unknown>): T {
 
   const record = obj as Record<string, unknown>;
   for (const key of Object.keys(record)) {
+    if (unsafeObjectKeys.has(key)) {
+      continue;
+    }
     result[key] = deepClone(record[key], seen);
   }
   return result as T;

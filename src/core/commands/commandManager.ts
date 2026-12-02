@@ -103,6 +103,7 @@ class CommandManager {
   public aliases: Map<string, string> = new Map();
   private readonly registeredSlashCommands = new Set<string>();
   private readonly prefix = 'exe'; // Namespace for all custom commands
+  private readonly inFlightCommands = new Set<string>();
   private readonly vanillaCommands = new Set([
     'tp',
     'teleport',
@@ -266,6 +267,12 @@ class CommandManager {
 
     // Cooldown Check
     const playerId = player.id;
+    const inFlightKey = `${playerId}:${command.name.toLowerCase()}`;
+    if (this.inFlightCommands.has(inFlightKey)) {
+      player.sendMessage('§eThis command is already executing. Please wait.');
+      return;
+    }
+
     const hasCooldown = isDefined(command.cooldown) && command.cooldown > 0 && !canBypassCommandCooldown(player);
     if (hasCooldown) {
       const remaining = getRemainingCommandCooldown(playerId, command.name);
@@ -276,14 +283,17 @@ class CommandManager {
     }
 
     const applyCooldown = () => {
-      if (hasCooldown && isDefined(command.cooldown)) {
+      if (hasCooldown && isDefined(command.cooldown) && player.isValid !== false) {
         setCommandCooldown(playerId, command.name, command.cooldown);
       }
     };
 
+    this.inFlightCommands.add(inFlightKey);
+
     // Execute Command
     mc.system.run(() => {
       if (!player.isValid) {
+        this.inFlightCommands.delete(inFlightKey);
         return;
       }
       try {
@@ -302,11 +312,16 @@ class CommandManager {
               if (player.isValid) {
                 player.sendMessage('§cAn unexpected error occurred while running this command.');
               }
+            })
+            .finally(() => {
+              this.inFlightCommands.delete(inFlightKey);
             });
         } else {
+          this.inFlightCommands.delete(inFlightKey);
           applyCooldown();
         }
       } catch (error: unknown) {
+        this.inFlightCommands.delete(inFlightKey);
         const stack = error instanceof Error ? error.stack : String(error);
         const pName = player.isValid ? player.name : 'Unknown';
         errorLog(`[CommandManager] Error executing command '${command.name}' for player '${pName}': ${stack}`);

@@ -30,7 +30,7 @@ export function onConfigUpdated(callback: (config: typeof Config) => void): () =
 function notifyCallbacks(): void {
   if (isDefined(mainConfigManager)) {
     const config = mainConfigManager.get();
-    for (const cb of updateCallbacks) {
+    for (const cb of [...updateCallbacks]) {
       cb(config);
     }
   }
@@ -74,11 +74,23 @@ export const getConfig = () => {
   return mainConfigManager.get();
 };
 
-export const updateConfig = (key: string, value: unknown) => {
+/**
+ * Updates a single configuration key and notifies listeners if saving succeeds.
+ *
+ * @param key Dot-notation configuration path.
+ * @param value Value to assign.
+ * @returns True if the update succeeded (or was handled by a mock), false if saving failed.
+ */
+export const updateConfig = (key: string, value: unknown): boolean => {
   if (isDefined(mainConfigManager)) {
-    mainConfigManager.update(key, value);
+    const updated = mainConfigManager.update(key, value) as boolean | undefined;
+    if (updated === false) {
+      return false;
+    }
     notifyCallbacks();
+    return true;
   }
+  return false;
 };
 
 export const reloadConfig = () => {
@@ -165,7 +177,12 @@ export async function resetConfigSection(
   try {
     const configRecord = defaultConfig as Record<string, unknown>;
     if (Object.prototype.hasOwnProperty.call(configRecord, sectionKey)) {
-      updateConfig(sectionKey, deepClone(configRecord[sectionKey]));
+      if (!updateConfig(sectionKey, deepClone(configRecord[sectionKey]))) {
+        return {
+          success: false,
+          message: `Failed to save reset for '${sectionKey}' configuration.`,
+        };
+      }
 
       if (isDefined(configResetCallbacks[sectionKey])) {
         configResetCallbacks[sectionKey](player);

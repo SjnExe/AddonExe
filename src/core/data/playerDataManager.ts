@@ -198,14 +198,10 @@ export function updatePlayerData(playerId: string, modificationCallback: (pData:
       pData.needsSave = true; // Mark as dirty for auto-save
       return true;
     }
-    // For offline players, save immediately and remove from cache on success to prevent memory leaks
+    // For offline players, save immediately and always evict from cache so failed saves aren't masked by cached state
     activePlayerData.set(playerId, pData);
     const saved = savePlayerData(playerId);
-    if (saved) {
-      activePlayerData.delete(playerId);
-    } else {
-      pData.needsSave = true;
-    }
+    activePlayerData.delete(playerId);
     return saved;
   }
   errorLog(`[PlayerDataManager] Failed to update data for player ${playerId}: Not found.`);
@@ -1018,6 +1014,7 @@ export function transfer(
         activePlayerData.delete(targetPlayerId);
       }
       sourceData.balance = currentSourceBal;
+      sourceData.needsSave = true;
       savePlayerData(sourcePlayerId);
       return { success: false, message: 'Transfer failed: could not save recipient balance.' };
     }

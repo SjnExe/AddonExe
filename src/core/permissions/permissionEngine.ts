@@ -22,6 +22,7 @@ interface PlayerPermissionCacheEntry {
   resolvedCache: Map<string, boolean>;
   hasOwnerAccess: boolean;
   hasAdminAccess: boolean;
+  tagSnapshot: Array<{ tag: string; hadTag: boolean }>;
 }
 
 const adminCorePermissions = new Set<string>([
@@ -201,7 +202,17 @@ export function calculatePlayerMap(player: mc.Player): PlayerPermissionCacheEntr
   const cached = playerMapCache.get(player.id);
 
   if (isDefined(cached) && currentTick - cached.tick < 20) {
-    return cached;
+    let tagsStillMatch = true;
+    for (const check of cached.tagSnapshot) {
+      if (player.hasTag(check.tag) !== check.hadTag) {
+        tagsStillMatch = false;
+        break;
+      }
+    }
+    if (tagsStillMatch) {
+      return cached;
+    }
+    playerMapCache.delete(player.id);
   }
 
   const ranks = getPlayerRanks(player);
@@ -225,6 +236,19 @@ export function calculatePlayerMap(player: mc.Player): PlayerPermissionCacheEntr
     }
   }
 
+  const tagSnapshot: Array<{ tag: string; hadTag: boolean }> = [];
+  const seenSnapshotTags = new Set<string>();
+  for (const rank of rankManager.getAllRanks()) {
+    for (const condition of rank.conditions) {
+      if (condition.type === 'hasTag') {
+        const tag = condition.value as string;
+        if (!seenSnapshotTags.has(tag)) {
+          seenSnapshotTags.add(tag);
+          tagSnapshot.push({ tag, hadTag: player.hasTag(tag) });
+        }
+      }
+    }
+  }
   const hasOwnerAccess = ranks.some((r) => r.id === 'owner' || r.allow?.includes('*'));
   const hasAdminAccess = !hasOwnerAccess && ranks.some((r) => r.id === 'admin');
   const resolvedCache = new Map<string, boolean>();
@@ -235,6 +259,7 @@ export function calculatePlayerMap(player: mc.Player): PlayerPermissionCacheEntr
     resolvedCache,
     hasOwnerAccess,
     hasAdminAccess,
+    tagSnapshot,
   };
   playerMapCache.set(player.id, entry);
   return entry;

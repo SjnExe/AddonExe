@@ -27,15 +27,6 @@ interface MobKillWindow {
 
 const playerMobKillWindows = new Map<string, Map<string, MobKillWindow>>();
 
-/**
- * Clears any tracked mob-farm kill-rate window state for a disconnecting player.
- *
- * @param playerId Entity ID of the player leaving the server.
- */
-export function clearPlayerMobKillWindow(playerId: string): void {
-  playerMobKillWindows.delete(playerId);
-}
-
 function pruneExpiredMobKillWindows(now: number, windowMs: number): void {
   for (const [playerId, mobMap] of playerMobKillWindows) {
     for (const [mobId, entry] of mobMap) {

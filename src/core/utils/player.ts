@@ -89,6 +89,9 @@ export function resolveTarget(input: string, executor: mc.Player): mc.Player[] {
 
   // 3. Quoted Name Match (handling "Name With Spaces")
   const cleanInput = input.replaceAll('"', '');
+  if (cleanInput.length === 0) {
+    return [];
+  }
   const quotedMatch = findPlayerByName(cleanInput);
   // ensure exact case match like the previous implementation
   if (quotedMatch && quotedMatch.name === cleanInput) {

@@ -241,6 +241,9 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
 
     for (const cb of buttonCallbacks) {
       await cb();
+      if ((player as { isValid?: boolean }).isValid === false) {
+        return undefined;
+      }
     }
 
     return this.getValues();
