@@ -14,6 +14,21 @@ import * as mc from '@minecraft/server';
 
 // --- Type Definitions ---
 
+const allowedWhenFrozen = new Set(['msg', 'reply', 'report']);
+
+const paramTypeMap: Record<string, mc.CustomCommandParamType> = {
+  player: mc.CustomCommandParamType.PlayerSelector,
+  string: mc.CustomCommandParamType.String,
+  text: mc.CustomCommandParamType.String, // For greedy strings
+  int: mc.CustomCommandParamType.Integer,
+  float: mc.CustomCommandParamType.Float,
+  boolean: mc.CustomCommandParamType.Boolean,
+  block: mc.CustomCommandParamType.BlockType,
+  item: mc.CustomCommandParamType.ItemType,
+  position: mc.CustomCommandParamType.String, // Reverted to string for safety
+  target: mc.CustomCommandParamType.PlayerSelector,
+};
+
 export { CustomCommandParamType } from '@minecraft/server';
 
 /** Represents a parameter for a custom command. */
@@ -237,7 +252,6 @@ class CommandManager {
 
   private _executePlayerCommand(player: mc.Player, command: CustomCommand, args: Record<string, unknown>) {
     if (typeof player.hasTag === 'function' && player.hasTag(frozenTag)) {
-      const allowedWhenFrozen = new Set(['msg', 'reply', 'report']);
       if (!allowedWhenFrozen.has(command.name.toLowerCase()) && !hasPermission(player, 'group.admin')) {
         player.sendMessage('§cYou cannot use commands while frozen (except /xmsg, /r, and /report).');
         return;
@@ -251,34 +265,53 @@ class CommandManager {
     }
 
     // Cooldown Check
-    if (isDefined(command.cooldown) && command.cooldown > 0) {
-      if (!canBypassCommandCooldown(player)) {
-        const remaining = getRemainingCommandCooldown(player.id, command.name);
-        if (remaining > 0) {
-          player.sendMessage(`§cPlease wait ${formatCooldown(remaining)} before using /${command.name} again.`);
-          return;
-        }
-        setCommandCooldown(player.id, command.name, command.cooldown);
+    const hasCooldown = isDefined(command.cooldown) && command.cooldown > 0 && !canBypassCommandCooldown(player);
+    if (hasCooldown) {
+      const remaining = getRemainingCommandCooldown(player.id, command.name);
+      if (remaining > 0) {
+        player.sendMessage(`§cPlease wait ${formatCooldown(remaining)} before using /${command.name} again.`);
+        return;
       }
     }
 
+    const applyCooldown = () => {
+      if (hasCooldown && isDefined(command.cooldown)) {
+        setCommandCooldown(player.id, command.name, command.cooldown);
+      }
+    };
+
     // Execute Command
     mc.system.run(() => {
+      if (!player.isValid) {
+        return;
+      }
       try {
         const result = command.execute(player, args);
         if (result instanceof Promise) {
-          void result.catch((error: unknown) => {
-            const stack = error instanceof Error ? error.stack : String(error);
-            errorLog(
-              `[CommandManager] Error executing async command '${command.name}' for player '${player.name}': ${stack}`,
-            );
-            player.sendMessage('§cAn unexpected error occurred while running this command.');
-          });
+          void result
+            .then(() => {
+              applyCooldown();
+            })
+            .catch((error: unknown) => {
+              const stack = error instanceof Error ? error.stack : String(error);
+              const pName = player.isValid ? player.name : 'Unknown';
+              errorLog(
+                `[CommandManager] Error executing async command '${command.name}' for player '${pName}': ${stack}`,
+              );
+              if (player.isValid) {
+                player.sendMessage('§cAn unexpected error occurred while running this command.');
+              }
+            });
+        } else {
+          applyCooldown();
         }
       } catch (error: unknown) {
         const stack = error instanceof Error ? error.stack : String(error);
-        errorLog(`[CommandManager] Error executing command '${command.name}' for player '${player.name}': ${stack}`);
-        player.sendMessage('§cAn unexpected error occurred while running this command.');
+        const pName = player.isValid ? player.name : 'Unknown';
+        errorLog(`[CommandManager] Error executing command '${command.name}' for player '${pName}': ${stack}`);
+        if (player.isValid) {
+          player.sendMessage('§cAn unexpected error occurred while running this command.');
+        }
       }
     });
   }
@@ -379,9 +412,8 @@ class CommandManager {
             Array.isArray(value) &&
             'id' in executor // Only filter if executor is a player
           ) {
-            const executorData = getPlayer(executor.id);
             // Level 2 (Mod) and below can see vanished players
-            if (isDefined(executorData) && !hasPermission(executor, 'group.mod')) {
+            if (!hasPermission(executor, 'group.mod')) {
               value = (value as mc.Player[]).filter((target) => {
                 const targetData = getPlayer(target.id);
                 return !(isDefined(targetData) && targetData.isVanished);
@@ -488,19 +520,6 @@ class CommandManager {
     }
 
     // --- Standard Types ---
-    const paramTypeMap: Record<string, mc.CustomCommandParamType> = {
-      player: mc.CustomCommandParamType.PlayerSelector,
-      string: mc.CustomCommandParamType.String,
-      text: mc.CustomCommandParamType.String, // For greedy strings
-      int: mc.CustomCommandParamType.Integer,
-      float: mc.CustomCommandParamType.Float,
-      boolean: mc.CustomCommandParamType.Boolean,
-      block: mc.CustomCommandParamType.BlockType,
-      item: mc.CustomCommandParamType.ItemType,
-      position: mc.CustomCommandParamType.String, // Reverted to string for safety
-      target: mc.CustomCommandParamType.PlayerSelector,
-    };
-
     const type =
       typeof param.type === 'string'
         ? paramTypeMap[param.type.toLowerCase()]
