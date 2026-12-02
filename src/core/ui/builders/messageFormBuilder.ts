@@ -38,7 +38,7 @@ export class MessageFormBuilder {
   public async show(player: Player, options?: UiWaitOptions): Promise<MessageFormResponse> {
     const response = (await uiWait(player, this.form, options)) as MessageFormResponse;
 
-    if (response.canceled) {
+    if (player.isValid === false || response.canceled) {
       return response;
     }
 

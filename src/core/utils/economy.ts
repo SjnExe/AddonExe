@@ -4,6 +4,21 @@ interface EconomyConfig {
   currencySymbol?: string;
 }
 
+const currencySuffixes = [
+  { value: 1e24, symbol: 'S' },
+  { value: 1e21, symbol: 's' },
+  { value: 1e18, symbol: 'Q' },
+  { value: 1e15, symbol: 'q' },
+  { value: 1e12, symbol: 'T' },
+  { value: 1e9, symbol: 'B' },
+  { value: 1e6, symbol: 'M' },
+  { value: 1e3, symbol: 'k' },
+] as const;
+
+const parseCurrencyRegex = /^(\d+(?:\.\d+)?|\.\d+)([kmbt]?)$/;
+const trailingZeroesRegex = /\.00$/;
+const trailingDecimalZeroRegex = /(\.\d)0$/;
+
 /**
  * Formats a number as a currency string, using the symbol from the config. Supports short forms like k, M, B, T.
  *
@@ -13,28 +28,18 @@ interface EconomyConfig {
 export function formatCurrency(amount: number): string {
   const economyConfig = getEconomyConfig() as EconomyConfig;
   const symbol = economyConfig.currencySymbol ?? '$';
+  if (!Number.isFinite(amount)) {
+    return `${symbol}0.00`;
+  }
   const isNegative = amount < 0;
   const absAmount = Math.abs(amount);
 
-  const suffixes = [
-    { value: 1e24, symbol: 'S' },
-    { value: 1e21, symbol: 's' },
-    { value: 1e18, symbol: 'Q' },
-    { value: 1e15, symbol: 'q' },
-    { value: 1e12, symbol: 'T' },
-    { value: 1e9, symbol: 'B' },
-    { value: 1e6, symbol: 'M' },
-    { value: 1e3, symbol: 'k' },
-  ];
-
-  const suffix = suffixes.find((s) => absAmount >= s.value);
+  const suffix = currencySuffixes.find((s) => absAmount >= s.value);
 
   // Use at most 2 decimal places for large numbers, but remove trailing zeros/decimal if whole
   const formattedAmount = suffix
-    ? (absAmount / suffix.value)
-        .toFixed(2)
-        .replace(/\.00$/, '')
-        .replace(/(\.\d)0$/, '$1') + suffix.symbol
+    ? (absAmount / suffix.value).toFixed(2).replace(trailingZeroesRegex, '').replace(trailingDecimalZeroRegex, '$1') +
+      suffix.symbol
     : absAmount.toFixed(2);
 
   return `${isNegative ? '-' : ''}${symbol}${formattedAmount}`;
@@ -56,8 +61,7 @@ export function parseCurrency(input: string | number): number {
   }
 
   const normalized = input.trim().toLowerCase();
-  const regex = /^([\d.]+)([kmbt]?)$/;
-  const match = regex.exec(normalized);
+  const match = parseCurrencyRegex.exec(normalized);
 
   if (!match) {
     return Number.NaN;

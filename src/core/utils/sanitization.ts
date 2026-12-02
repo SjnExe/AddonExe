@@ -1,3 +1,7 @@
+const sanitizeColorRegex = /§[0-9a-fklmnor]/gi;
+// eslint-disable-next-line no-control-regex
+const controlCharRegex = /[\u0000-\u0009\u000B\u000C\u000E-\u001F]/g;
+
 /**
  * Sanitizes a string by removing color codes and control characters.
  *
@@ -12,19 +16,10 @@ export function sanitizeString(input: string, allowColors = false): string {
   let result = input;
 
   if (!allowColors) {
-    result = result.replaceAll(/§[0-9a-fklmnor]/gi, '');
+    result = result.replaceAll(sanitizeColorRegex, '');
   }
 
-  let cleaned = '';
-  for (let i = 0; i < result.length; i++) {
-    const code = result.charCodeAt(i);
-    if (code >= 0x20 || code === 0x0a || code === 0x0d) {
-      cleaned += result[i];
-    }
-  }
-  result = cleaned;
-
-  return result.trim();
+  return result.replaceAll(controlCharRegex, '').trim();
 }
 
 /**

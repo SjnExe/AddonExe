@@ -190,6 +190,7 @@ export async function showConfigSystemPanel(
   );
   const modal = new CustomFormBuilder<Record<string, unknown>>(schema.title).submitButton('Save Settings');
   const validSettings: SettingSchema[] = [];
+  const sourceConfigCache = new Map<string, unknown>();
 
   for (const setting of schema.settings) {
     const source = setting.configSource ?? defaultSource;
@@ -197,7 +198,11 @@ export async function showConfigSystemPanel(
     if (!isDefined(handler)) {
       continue;
     }
-    const config = handler.get();
+    let config = sourceConfigCache.get(source);
+    if (config === undefined && !sourceConfigCache.has(source)) {
+      config = handler.get();
+      sourceConfigCache.set(source, config);
+    }
     const currentValue = getValueFromPath(config, setting.key);
     if (currentValue === undefined && !setting.key.startsWith('spawn.spawnLocation.')) {
       continue;

@@ -89,6 +89,13 @@ export function setTrackedInterval(callback: () => void, tickInterval: number): 
   return id;
 }
 
+/**
+ * Schedules a tracked one-shot timeout that is cleaned up on addon shutdown.
+ *
+ * @param callback Function to invoke after the delay.
+ * @param tickDelay Delay in game ticks.
+ * @returns Timeout identifier.
+ */
 export function setTrackedTimeout(callback: () => void, tickDelay: number): number {
   let id: number | undefined;
   let ranSync = false;
@@ -97,7 +104,11 @@ export function setTrackedTimeout(callback: () => void, tickDelay: number): numb
     if (id !== undefined) {
       timeoutIds.delete(id);
     }
-    callback();
+    try {
+      callback();
+    } catch (error) {
+      errorLog('[TimerManager] Error in tracked timeout callback:', error);
+    }
   }, tickDelay);
   if (!ranSync) {
     timeoutIds.add(id);

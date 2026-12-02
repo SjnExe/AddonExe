@@ -40,6 +40,7 @@ import {
   SidebarConfig,
 } from '@core/config/configurations.js';
 import { hasPermission } from '@core/permissions/permissionEngine.js';
+import { stripColorCodes } from '@core/utils/formatting.js';
 import { deepClone } from '@core/utils/objectUtils.js';
 import { xrayConfig } from '@features/anticheat/xray/config.js';
 import { auctionHouseConfig } from '@features/economy/auction/config.js';
@@ -306,17 +307,25 @@ export function getAllSystems(): SystemDefinition[] {
   return getSystemRegistry();
 }
 
-/** Returns all visible systems for a player (permission filtered). */
+/**
+ * Returns all visible systems for a player (permission filtered).
+ *
+ * @param player Player requesting the system list.
+ * @returns Visible system definitions.
+ */
 export function getVisibleSystems(player: mc.Player): SystemDefinition[] {
-  return getSystemRegistry().filter((sys) => {
-    if (sys.hidden === true) {
-      return false;
-    }
-    return hasPermission(player, 'ui.panel.admin');
-  });
+  if (!hasPermission(player, 'ui.panel.admin')) {
+    return [];
+  }
+  return getSystemRegistry().filter((sys) => sys.hidden !== true);
 }
 
-/** Returns unique categories available to the player. */
+/**
+ * Returns unique categories available to the player.
+ *
+ * @param player Player requesting the category list.
+ * @returns Sorted category items.
+ */
 export function getVisibleCategories(player: mc.Player): SystemItem[] {
   const systems = getVisibleSystems(player);
   const categories = new Set<string>();
@@ -328,12 +337,6 @@ export function getVisibleCategories(player: mc.Player): SystemItem[] {
 
   const sortedCategories = [...categories].sort((a, b) => a.localeCompare(b));
 
-  // Add "Reset" category if Admin/Owner
-  if (hasPermission(player, 'ui.panel.admin')) {
-    // Reset isn't a category in systemRegistry, it's a panel.
-    // We handle Reset separately in panelBuilder.
-  }
-
   return sortedCategories.map((cat) => ({
     id: cat,
     title: cat === 'Games' ? 'Games System' : `${cat} Settings`,
@@ -341,7 +344,13 @@ export function getVisibleCategories(player: mc.Player): SystemItem[] {
   }));
 }
 
-/** Returns systems belonging to a specific category. */
+/**
+ * Returns systems belonging to a specific category.
+ *
+ * @param player Player requesting the systems.
+ * @param category Category name to filter by.
+ * @returns Sorted system items in the category.
+ */
 export function getSystemsByCategory(player: mc.Player, category: string): SystemItem[] {
   const systems = getVisibleSystems(player).filter((sys) => sys.category === category);
   return systems
@@ -350,5 +359,5 @@ export function getSystemsByCategory(player: mc.Player, category: string): Syste
       title: sys.title,
       icon: sys.icon,
     }))
-    .toSorted((a, b) => a.title.replaceAll(/§./g, '').localeCompare(b.title.replaceAll(/§./g, '')));
+    .toSorted((a, b) => stripColorCodes(a.title).localeCompare(stripColorCodes(b.title)));
 }

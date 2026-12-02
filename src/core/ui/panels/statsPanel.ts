@@ -68,12 +68,16 @@ async function editStat(
     .submitButton('Save');
 
   const res = await form.show(player);
+  if (player.isValid === false) {
+    return;
+  }
   if (!res) {
     return showStatsPanel(player, targetPlayerId);
   }
 
-  const newValue = Number(res.newValue);
-  if (isNaN(newValue) || newValue < 0) {
+  const trimmed = res.newValue.trim();
+  const newValue = Number(trimmed);
+  if (trimmed.length === 0 || !Number.isFinite(newValue) || newValue < 0) {
     player.sendMessage(`§cInvalid amount. Must be a positive number.`);
     return showStatsPanel(player, targetPlayerId);
   }
