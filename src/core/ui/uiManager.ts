@@ -116,7 +116,6 @@ const panelRoutes: Record<string, PanelRouteHandler> = {
   configCategoryPanel: (p) => showConfigCategoryPanel(p),
 };
 
-/** Main entry point for showing a UI panel to a player. */
 /**
  * Routes and displays a registered UI panel to a player with debounce protection.
  *

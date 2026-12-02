@@ -265,9 +265,10 @@ class CommandManager {
     }
 
     // Cooldown Check
+    const playerId = player.id;
     const hasCooldown = isDefined(command.cooldown) && command.cooldown > 0 && !canBypassCommandCooldown(player);
     if (hasCooldown) {
-      const remaining = getRemainingCommandCooldown(player.id, command.name);
+      const remaining = getRemainingCommandCooldown(playerId, command.name);
       if (remaining > 0) {
         player.sendMessage(`§cPlease wait ${formatCooldown(remaining)} before using /${command.name} again.`);
         return;
@@ -276,7 +277,7 @@ class CommandManager {
 
     const applyCooldown = () => {
       if (hasCooldown && isDefined(command.cooldown)) {
-        setCommandCooldown(player.id, command.name, command.cooldown);
+        setCommandCooldown(playerId, command.name, command.cooldown);
       }
     };
 
