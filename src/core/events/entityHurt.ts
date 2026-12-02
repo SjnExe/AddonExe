@@ -44,7 +44,7 @@ function scheduleHealthRefresh(player: mc.Player): void {
  */
 function handleEntityHurt(event: mc.EntityHurtAfterEvent): void {
   const { hurtEntity: victim, damageSource } = event;
-  if (victim.typeId !== MinecraftEntityTypes.Player) {
+  if (!victim?.isValid || victim.typeId !== MinecraftEntityTypes.Player) {
     return;
   }
 

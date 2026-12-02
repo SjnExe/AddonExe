@@ -3,6 +3,7 @@ import { getConfig } from '@core/config/configManager.js';
 import * as playerCache from '@core/data/playerCache.js';
 import * as playerDataManager from '@core/data/playerDataManager.js';
 import { clearPlayerChatFilterState } from '@core/events/beforeChatSend.js';
+import { clearPlayerMobKillWindow } from '@core/events/entityDie.js';
 import { hasPermission, invalidatePlayerPermissionCache } from '@core/permissions/permissionEngine.js';
 import { clearPlayerRankCache } from '@core/permissions/rankManager.js';
 import { clearPlayerUiTimestamp } from '@core/ui/uiManager.js';
@@ -67,6 +68,7 @@ function handlePlayerLeave(event: mc.PlayerLeaveAfterEvent) {
   clearPlayerTradeOffers(event.playerId);
   handleCombatPlayerLeave(event.playerId, event.playerName);
   clearPlayerChatFilterState(event.playerId);
+  clearPlayerMobKillWindow(event.playerId);
   clearPlayerWordleConfirmation(event.playerId);
   clearPlayerUiTimestamp(event.playerId);
   clearPlayerUiSession(event.playerId);

@@ -175,13 +175,19 @@ export default function handleBeforeChatSend(event: mc.ChatSendBeforeEvent) {
 
     const maxCaps = Number(config.chat.maxCapsPercentage ?? 0);
     if (maxCaps > 0 && finalMessageText.length >= 6) {
-      const letters = finalMessageText.replaceAll(/[^a-zA-Z]/g, '');
-      if (letters.length >= 5) {
-        const upperCount = letters.replaceAll(/[^A-Z]/g, '').length;
-        const pct = (upperCount / letters.length) * 100;
-        if (pct > maxCaps) {
-          finalMessageText = finalMessageText.toLowerCase();
+      let letterCount = 0;
+      let upperCount = 0;
+      for (let i = 0; i < finalMessageText.length; i++) {
+        const code = finalMessageText.charCodeAt(i);
+        if (code >= 65 && code <= 90) {
+          letterCount++;
+          upperCount++;
+        } else if (code >= 97 && code <= 122) {
+          letterCount++;
         }
+      }
+      if (letterCount >= 5 && (upperCount / letterCount) * 100 > maxCaps) {
+        finalMessageText = finalMessageText.toLowerCase();
       }
     }
 
