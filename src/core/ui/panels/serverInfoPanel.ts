@@ -1,9 +1,13 @@
 import { getConfig, updateMultipleConfig } from '@core/config/configManager.js';
+import { updatePlayerData } from '@core/data/playerDataManager.js';
 import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { showPanel } from '@core/ui/uiManager.js';
+import { errorLog } from '@core/utils/logger.js';
+import { escapeCommandArg } from '@core/utils/sanitization.js';
 import { getHelpfulLinks } from '@features/essentials/helpfulLinksManager.js';
-import { isNonEmptyString } from '@lib/guards.js';
+import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
+import { CustomForm, DataDrivenScreenClosedReason, ObservableBoolean, ObservableString } from '@minecraft/server-ui';
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 
@@ -239,4 +243,110 @@ export async function showHelpfulLinksAdminPanel(
   });
 
   await form.show(player);
+}
+
+/**
+ * Resolves the configured server rules version as a positive finite number.
+ *
+ * @param rulesVersionRaw Raw configured rulesVersion value.
+ * @returns Normalized rules version (defaults to 1).
+ */
+export function getRulesVersion(rulesVersionRaw: unknown): number {
+  const parsed = Number(rulesVersionRaw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+/**
+ * Displays a mandatory, unclosable server rules acceptance modal using CustomFormOptions.topCloseButtonVisible.
+ *
+ * @param player Target player joining the server.
+ * @param attempt Current retry attempt when the client is busy or dismissed the form.
+ * @returns True if the player accepted the rules, false otherwise.
+ */
+export async function showMandatoryRulesModal(player: mc.Player, attempt = 0): Promise<boolean> {
+  if (!isDefined(player) || !player.isValid) {
+    return false;
+  }
+
+  const config = getConfig();
+  const rules = config.serverInfo?.rules ?? [];
+  if (rules.length === 0) {
+    return true;
+  }
+
+  const rulesVersion = getRulesVersion(config.serverInfo?.rulesVersion);
+  const accepted = new ObservableBoolean(false, { clientWritable: true });
+  const statusText = new ObservableString('');
+  let acceptedConfirmed = false;
+  let declined = false;
+
+  const form = new CustomForm(player, '§l§6Server Rules', { topCloseButtonVisible: false });
+  form
+    .header('§l§ePlease read and accept the server rules to continue:')
+    .label(rules.join('\n\n'))
+    .divider()
+    .toggle('I have read and agree to the Server Rules', accepted)
+    .label(statusText)
+    .button('§l§aAccept & Continue', () => {
+      if (!accepted.getData()) {
+        statusText.setData('§cYou must enable the agreement toggle before continuing.');
+        return;
+      }
+      acceptedConfirmed = true;
+      try {
+        form.close();
+      } catch {
+        // Ignore if already closed
+      }
+    })
+    .button('§cDecline', () => {
+      if (acceptedConfirmed) {
+        return;
+      }
+      declined = true;
+      try {
+        form.close();
+      } catch {
+        // Ignore if already closed
+      }
+    });
+
+  try {
+    const reason = await form.show();
+    if (!player.isValid) {
+      return false;
+    }
+
+    if (acceptedConfirmed) {
+      updatePlayerData(player.id, (d) => {
+        d.rulesAcceptedVersion = rulesVersion;
+      });
+      player.sendMessage('§aThank you for accepting the server rules!');
+      return true;
+    }
+
+    if (declined) {
+      try {
+        player.runCommand(`kick "${escapeCommandArg(player.name)}" You must accept the server rules to play.`);
+      } catch {
+        player.sendMessage('§cYou must accept the server rules to play.');
+      }
+      return false;
+    }
+
+    if (
+      (reason === DataDrivenScreenClosedReason.UserBusy || reason === DataDrivenScreenClosedReason.ClientClosed) &&
+      attempt < 5
+    ) {
+      mc.system.runTimeout(() => {
+        if (player.isValid) {
+          void showMandatoryRulesModal(player, attempt + 1);
+        }
+      }, 40);
+    }
+    return false;
+  } catch (error: unknown) {
+    errorLog(`[ServerRulesModal] Failed to show mandatory rules modal: ${String(error)}`);
+    return false;
+  }
 }

@@ -17,6 +17,7 @@ import {
   handlePistonActivate,
   handlePlayerInteractWithBlock,
   handlePlayerInteractWithEntity,
+  handlePortalActivate,
 } from '@core/events/protectionEvents.js';
 import { handleScriptEventReceive } from '@core/events/scriptEventReceive.js';
 import { errorLog } from '@core/utils/logger.js';
@@ -88,6 +89,9 @@ export function initializeEventManager() {
   registerEvent(mc.world.beforeEvents.itemUse, handleBeforeItemUse, 'beforeItemUse');
   if (mc.world?.afterEvents?.pistonActivate) {
     registerEvent(mc.world.afterEvents.pistonActivate, handlePistonActivate, 'pistonActivate');
+  }
+  if (mc.world?.afterEvents?.portalActivate) {
+    registerEvent(mc.world.afterEvents.portalActivate, handlePortalActivate, 'portalActivate');
   }
   // Removed old unstable version fallbacks.
   // Use the official, statically typed API from @minecraft/server without casts.

@@ -10,8 +10,19 @@ import { MinecraftDimensionTypes } from '@minecraft/vanilla-data';
 
 export const eventName = 'playerDimensionChange';
 
+function getLockMessage(dimensionId: 'nether' | 'end', source?: mc.PlayerDimensionChangeSource): string {
+  switch (source) {
+    case mc.PlayerDimensionChangeSource?.TeleportCommand:
+      return `§cThe ${dimensionId} dimension is currently locked. Teleport blocked.`;
+    case mc.PlayerDimensionChangeSource?.PlayerRespawn:
+      return `§cThe ${dimensionId} dimension is currently locked. Returned to safety.`;
+    default:
+      return `§cThe ${dimensionId} dimension is currently locked.`;
+  }
+}
+
 function handlePlayerDimensionChange(event: mc.PlayerDimensionChangeAfterEvent) {
-  const { player, toDimension, fromLocation, fromDimension } = event;
+  const { player, toDimension, fromLocation, fromDimension, source } = event;
   if (!isDefined(player) || !player.isValid) {
     return;
   }
@@ -34,7 +45,9 @@ function handlePlayerDimensionChange(event: mc.PlayerDimensionChangeAfterEvent) 
 
   if (config.dimensionLock.allowAdminBypass) {
     if (hasPermission(player, 'group.admin')) {
-      debugLog(`[DimensionLock] Allowing admin ${player.name} to enter locked ${dimensionId} dimension.`);
+      debugLog(
+        `[DimensionLock] Allowing admin ${player.name} to enter locked ${dimensionId} dimension (source: ${String(source ?? 'unknown')}).`,
+      );
       return;
     }
   }
@@ -42,7 +55,7 @@ function handlePlayerDimensionChange(event: mc.PlayerDimensionChangeAfterEvent) 
   try {
     const returnLocation = findSafeLocation(fromDimension, fromLocation) ?? fromLocation;
     teleportPlayerWithTransition(player, returnLocation, { dimension: fromDimension });
-    player.sendMessage(`§cThe ${dimensionId} dimension is currently locked.`);
+    player.sendMessage(getLockMessage(dimensionId, source));
   } catch (error: unknown) {
     const stack = error instanceof Error ? error.stack : String(error);
     errorLog(`[DimensionLock] Failed to teleport player ${player.name} from locked dimension: ${stack}`);

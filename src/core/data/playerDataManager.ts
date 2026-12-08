@@ -104,6 +104,7 @@ export interface PlayerData {
   dailyStreak: number;
   claimedPlaytimeMilestones?: string[];
   starterKitClaimed: boolean;
+  rulesAcceptedVersion?: number;
   isVanished: boolean;
   staffInventoryMode?: 'survival' | 'staff';
   staffAutoSwapInventory?: boolean;

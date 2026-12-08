@@ -522,6 +522,16 @@ export const configPanelSchema: ConfigCategory[] = [
       textField('serverName', 'Server Name', 'The name of the server, displayed in various messages.'),
       textField('serverInfo.discordLink', 'Discord Link', 'Link to your Discord server.'),
       textField('serverInfo.websiteLink', 'Website Link', 'Link to your website.'),
+      toggle(
+        'serverInfo.requireRulesAcceptance',
+        'Require Rules Acceptance',
+        'Prompts players with an unclosable rules modal on join until accepted.',
+      ),
+      textField(
+        'serverInfo.rulesVersion',
+        'Rules Version',
+        'Increment this number to require all players to re-accept updated rules.',
+      ),
     ],
   },
   {
