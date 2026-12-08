@@ -325,4 +325,76 @@ describe('protectionEvents & spawn safety', () => {
     handleBeforeEntityHurt(fakeEvent);
     expect(fakeEvent.cancel).toBeTrue();
   });
+
+  it('cancels player attack on non-hostile entity when preventEntityInteraction is active', () => {
+    protectionFlagsSpy = spyOn(protectionService, 'getProtectionFlags').mockReturnValue({
+      preventEntityInteraction: true,
+    } as any);
+
+    const attacker = {
+      id: 'attacker_1',
+      name: 'Player1',
+      typeId: MinecraftEntityTypes.Player,
+      isValid: true,
+      hasTag: () => false,
+      onScreenDisplay: { setActionBar: mock() },
+    } as unknown as mc.Player;
+
+    const victim = {
+      id: 'cow_1',
+      typeId: MinecraftEntityTypes.Cow,
+      isValid: true,
+      location: { x: 0, y: 64, z: 0 },
+      dimension: { id: MinecraftDimensionTypes.Overworld },
+      getComponent: () => ({ hasTypeFamily: (family: string) => family === 'mob' }),
+    } as unknown as mc.Entity;
+
+    const fakeEvent = {
+      hurtEntity: victim,
+      damageSource: {
+        cause: mc.EntityDamageCause.entityAttack,
+        damagingEntity: attacker,
+      },
+      cancel: false,
+    } as unknown as mc.EntityHurtBeforeEvent;
+
+    handleBeforeEntityHurt(fakeEvent);
+    expect(fakeEvent.cancel).toBeTrue();
+  });
+
+  it('allows player attack on monster entity even when preventEntityInteraction is active', () => {
+    protectionFlagsSpy = spyOn(protectionService, 'getProtectionFlags').mockReturnValue({
+      preventEntityInteraction: true,
+    } as any);
+
+    const attacker = {
+      id: 'attacker_2',
+      name: 'Player2',
+      typeId: MinecraftEntityTypes.Player,
+      isValid: true,
+      hasTag: () => false,
+      onScreenDisplay: { setActionBar: mock() },
+    } as unknown as mc.Player;
+
+    const victim = {
+      id: 'zombie_1',
+      typeId: MinecraftEntityTypes.Zombie,
+      isValid: true,
+      location: { x: 0, y: 64, z: 0 },
+      dimension: { id: MinecraftDimensionTypes.Overworld },
+      getComponent: () => ({ hasTypeFamily: (family: string) => family === 'monster' }),
+    } as unknown as mc.Entity;
+
+    const fakeEvent = {
+      hurtEntity: victim,
+      damageSource: {
+        cause: mc.EntityDamageCause.entityAttack,
+        damagingEntity: attacker,
+      },
+      cancel: false,
+    } as unknown as mc.EntityHurtBeforeEvent;
+
+    handleBeforeEntityHurt(fakeEvent);
+    expect(fakeEvent.cancel).toBeFalse();
+  });
 });

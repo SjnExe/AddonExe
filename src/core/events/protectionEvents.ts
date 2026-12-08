@@ -737,67 +737,6 @@ export function handleBeforeEntitySpawn(event: mc.EntitySpawnAfterEvent): void {
 }
 
 /**
- * Validates player combat attacks against teleport protection and zone PvP rules.
- *
- * @param event Player item attack entity before event data.
- */
-export function handleBeforePlayerItemAttackEntity(event: mc.PlayerItemAttackEntityBeforeEvent): void {
-  const player = event.player;
-  const targetEntity = event.target;
-  if (!isDefined(player) || !isDefined(targetEntity)) {
-    return;
-  }
-  if (
-    hasTeleportProtection(player.id) ||
-    (targetEntity.typeId === MinecraftEntityTypes.Player && hasTeleportProtection(targetEntity.id))
-  ) {
-    event.cancel = true;
-    notifyActionBar(player, '§ePost-teleport protection active — combat locked briefly.', 1500);
-    return;
-  }
-
-  const flags = getProtectionFlags(targetEntity.location, targetEntity.dimension.id);
-  const targetClaim = getEnforcedClaimAt(targetEntity.location, targetEntity.dimension.id);
-  const isClaimPvPDisabled = isDefined(targetClaim) && targetClaim.flags?.allowPvP === false;
-
-  if (
-    (flags.preventPvP || isClaimPvPDisabled) &&
-    targetEntity.typeId === MinecraftEntityTypes.Player &&
-    targetEntity.id !== player.id
-  ) {
-    if (!canBypass(player)) {
-      event.cancel = true;
-      notifyActionBar(player, '§cPvP is disabled in this area.');
-    }
-    return;
-  }
-
-  if (
-    targetEntity.typeId !== MinecraftEntityTypes.Player &&
-    isDefined(targetClaim) &&
-    !canPlayerModify(player, targetEntity.location, targetEntity.dimension.id, 'interact')
-  ) {
-    event.cancel = true;
-    notifyActionBar(player, '§cYou cannot attack entities in this claim.');
-    return;
-  }
-
-  if (flags.preventEntityInteraction && targetEntity.isValid && targetEntity.typeId !== MinecraftEntityTypes.Player) {
-    let isMonster = false;
-    try {
-      const familyTypes = targetEntity.getComponent(EntityComponentTypes.TypeFamily);
-      isMonster = Boolean(familyTypes?.hasTypeFamily('monster'));
-    } catch {
-      // Entity invalidated concurrently
-    }
-    if (!isMonster && !canBypass(player)) {
-      event.cancel = true;
-      notifyActionBar(player, '§cYou cannot attack non-hostile entities here.');
-    }
-  }
-}
-
-/**
  * Validates entity damage events against environmental, explosion, fall, magic, hostile, and PvP safezone rules.
  *
  * @param event Entity hurt before event data.
@@ -865,6 +804,33 @@ export function handleBeforeEntityHurt(event: mc.EntityHurtBeforeEvent): void {
   }
 
   if (victim.typeId !== MinecraftEntityTypes.Player) {
+    if (isDefined(damager) && damager.isValid && damager.typeId === MinecraftEntityTypes.Player) {
+      const playerAttacker = damager as mc.Player;
+      const victimClaim = getEnforcedClaimAt(victim.location, victim.dimension.id);
+      if (
+        isDefined(victimClaim) &&
+        !canPlayerModify(playerAttacker, victim.location, victim.dimension.id, 'interact')
+      ) {
+        event.cancel = true;
+        notifyActionBar(playerAttacker, '§cYou cannot attack entities in this claim.');
+        return;
+      }
+
+      if (flags.preventEntityInteraction) {
+        let isMonster = false;
+        try {
+          const familyTypes = victim.getComponent(EntityComponentTypes.TypeFamily);
+          isMonster = Boolean(familyTypes?.hasTypeFamily('monster'));
+        } catch {
+          // Entity invalidated concurrently
+        }
+        if (!isMonster && !canBypass(playerAttacker)) {
+          event.cancel = true;
+          notifyActionBar(playerAttacker, '§cYou cannot attack non-hostile entities here.');
+          return;
+        }
+      }
+    }
     return;
   }
 

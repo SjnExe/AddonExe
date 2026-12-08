@@ -127,7 +127,6 @@ export const world = {
     itemUse: { subscribe: mock(), unsubscribe: mock() },
     playerBreakBlock: { subscribe: mock(), unsubscribe: mock() },
     playerPlaceBlock: { subscribe: mock(), unsubscribe: mock() },
-    playerItemAttackEntity: { subscribe: mock(), unsubscribe: mock() },
   },
   sendMessage: mock(),
   tickingAreaManager: {
