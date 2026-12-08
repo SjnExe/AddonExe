@@ -7,6 +7,7 @@ import {
   showStaffWorldHub,
 } from '@core/ui/panels/adminPanel.js';
 import { showConfigCategoryPanel } from '@core/ui/panels/configPanel.js';
+import { showDiagnosticsPanel } from '@core/ui/panels/diagnosticsPanel.js';
 import {
   showEconomyHub,
   showGamesHub,
@@ -114,6 +115,7 @@ const panelRoutes: Record<string, PanelRouteHandler> = {
   addWorldProtectionPanel: (p, ctx) => showAddWorldProtectionPanel(p, ctx),
   editWorldProtectionPanel: (p, ctx) => showEditWorldProtectionPanel(p, ctx),
   configCategoryPanel: (p) => showConfigCategoryPanel(p),
+  diagnosticsPanel: (p) => showDiagnosticsPanel(p),
 };
 
 /**

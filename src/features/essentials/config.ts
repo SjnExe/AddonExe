@@ -173,6 +173,8 @@ export const essentialsConfig = {
   serverInfo: {
     discordLink: 'https://discord.gg/example',
     websiteLink: 'https://example.com',
+    requireRulesAcceptance: false,
+    rulesVersion: 1,
     rules: [
       '§e1. §rBe respectful to all players and staff.',
       '§e2. §rNo cheating, hacking, or using exploits (e.g., §cX-Ray§r, §cduping§r).',

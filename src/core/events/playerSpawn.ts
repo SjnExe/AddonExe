@@ -5,6 +5,7 @@ import { getOrCreatePlayer, type PlayerData, updatePlayerData } from '@core/data
 import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { getPlayerRank, updatePlayerNameTag } from '@core/permissions/rankManager.js';
 import { isFeatureActive } from '@core/services/featureManager.js';
+import { getRulesVersion, showMandatoryRulesModal } from '@core/ui/panels/serverInfoPanel.js';
 import { diagnosticBotName, frozenTag, vanishedTag } from '@core/utils/constants.js';
 import { formatCurrency, formatLocation, formatString } from '@core/utils/index.js';
 import { debugLog, errorLog, infoLog } from '@core/utils/logger.js';
@@ -396,6 +397,20 @@ export function handlePlayerJoin(player: mc.Player) {
       // This can sometimes fail if the player object isn't fully ready.
     }
   }, 1);
+
+  const rulesVersion = getRulesVersion(config.serverInfo?.rulesVersion);
+  if (
+    playerName !== diagnosticBotName &&
+    config.serverInfo?.requireRulesAcceptance &&
+    (config.serverInfo.rules?.length ?? 0) > 0 &&
+    pData.rulesAcceptedVersion !== rulesVersion
+  ) {
+    mc.system.runTimeout(() => {
+      if (player.isValid !== false) {
+        void showMandatoryRulesModal(player);
+      }
+    }, 20);
+  }
 }
 
 /**

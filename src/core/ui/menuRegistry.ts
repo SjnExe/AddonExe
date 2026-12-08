@@ -627,6 +627,17 @@ export function initializeDefaultMenuItems(): void {
     action: async (p) => showPanel(p, 'staffConfigHub'),
   });
 
+  registerMenuItem({
+    id: 'staff_diagnostics',
+    title: '§l§eLive Diagnostics',
+    description: 'Real-time TPS, timers & world locks',
+    icon: 'textures/ui/magnifyingGlass',
+    hub: 'staff',
+    permissionNode: 'ui.panel.admin',
+    order: 50,
+    action: async (p) => showPanel(p, 'diagnosticsPanel'),
+  });
+
   // --- STAFF MODERATION SUB-ITEMS ---
   registerMenuItem({
     id: 'mod_reports',

@@ -1,8 +1,10 @@
 import { getConfig } from '@core/config/configManager.js';
 import { getWorldProtectionConfig } from '@core/config/configurations.js';
+import { getLockState } from '@core/data/playerDataManager.js';
 import { getProtectionFlags } from '@core/events/protectionService.js';
 import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { frozenTag } from '@core/utils/constants.js';
+import { debugLog } from '@core/utils/logger.js';
 import { hasTeleportProtection } from '@core/utils/teleportLogic.js';
 import {
   getChestShopAt,
@@ -896,5 +898,71 @@ export function handleBeforeEntityHurt(event: mc.EntityHurtBeforeEvent): void {
     } catch {
       // Ignore if entity became invalid
     }
+  }
+}
+
+/**
+ * Extinguishes a newly activated Nether portal at or directly above the ignition coordinates.
+ *
+ * @param dimension Dimension containing the portal.
+ * @param location Ignition coordinates reported by PortalActivateAfterEvent.
+ */
+function extinguishPortalAt(dimension: mc.Dimension, location: mc.Vector3): void {
+  const candidates: mc.Vector3[] = [location, { x: location.x, y: location.y + 1, z: location.z }];
+  for (const pos of candidates) {
+    try {
+      const block = dimension.getBlock(pos);
+      if (isDefined(block) && block.typeId === MinecraftBlockTypes.Portal) {
+        block.setType(MinecraftBlockTypes.Air);
+        return;
+      }
+    } catch {
+      // Ignore unloaded chunks or invalid block positions
+    }
+  }
+}
+
+/**
+ * Guards Nether portal activation against dimension locks, spawn/zone protection, and land claims.
+ *
+ * @param event Portal activation after-event data.
+ */
+export function handlePortalActivate(event: mc.PortalActivateAfterEvent): void {
+  const { dimension, location, player } = event;
+  if (!isDefined(dimension) || !isDefined(location)) {
+    return;
+  }
+
+  const validPlayer = isDefined(player) && player.isValid ? player : undefined;
+  const config = getConfig();
+
+  if (getLockState('nether')) {
+    const canAdminBypass =
+      Boolean(config.dimensionLock?.allowAdminBypass) &&
+      isDefined(validPlayer) &&
+      hasPermission(validPlayer, 'group.admin');
+
+    if (!canAdminBypass) {
+      extinguishPortalAt(dimension, location);
+      debugLog(`[DimensionLock] Extinguished Nether portal activation at ${location.x},${location.y},${location.z}.`);
+      if (isDefined(validPlayer)) {
+        notifyActionBar(validPlayer, '§cThe nether dimension is currently locked.');
+      }
+      return;
+    }
+  }
+
+  const flags = getProtectionFlags(location, dimension.id);
+  if (flags.preventBlockPlacing && (!isDefined(validPlayer) || !canBypass(validPlayer))) {
+    extinguishPortalAt(dimension, location);
+    if (isDefined(validPlayer)) {
+      notifyActionBar(validPlayer, '§cYou cannot activate portals here.');
+    }
+    return;
+  }
+
+  if (isDefined(validPlayer) && !canPlayerModify(validPlayer, location, dimension.id, 'place')) {
+    extinguishPortalAt(dimension, location);
+    notifyActionBar(validPlayer, '§cThis land is claimed by another player.');
   }
 }

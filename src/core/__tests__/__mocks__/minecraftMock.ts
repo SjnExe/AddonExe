@@ -116,6 +116,7 @@ export const world = {
     playerGameModeChange: { subscribe: mock(), unsubscribe: mock() },
     playerInventoryItemChange: { subscribe: mock(), unsubscribe: mock() },
     playerEmote: { subscribe: mock(), unsubscribe: mock() },
+    portalActivate: { subscribe: mock(), unsubscribe: mock() },
   },
   beforeEvents: {
     chatSend: { subscribe: mock(), unsubscribe: mock() },
@@ -281,6 +282,13 @@ export enum EntityDamageCause {
   void = 'void',
 }
 
+export enum PlayerDimensionChangeSource {
+  Portal = 'Portal',
+  PlayerRespawn = 'PlayerRespawn',
+  TeleportCommand = 'TeleportCommand',
+  Unknown = 'Unknown',
+}
+
 export enum Direction {
   Down = 'Down',
   East = 'East',
@@ -443,12 +451,18 @@ export class ObservableUIRawMessage {
 export class CustomForm {
   player: Player;
   title: ObservableString | string;
+  options?: { topCloseButtonVisible?: boolean | ObservableBoolean };
   private _showing = false;
   private _buttons: { label: unknown; onClick: () => void }[] = [];
 
-  constructor(player: Player, title: ObservableString | string) {
+  constructor(
+    player: Player,
+    title: ObservableString | string,
+    options?: { topCloseButtonVisible?: boolean | ObservableBoolean },
+  ) {
     this.player = player;
     this.title = title;
+    this.options = options;
   }
 
   button(label: ObservableString | string, onClick: () => void): this {

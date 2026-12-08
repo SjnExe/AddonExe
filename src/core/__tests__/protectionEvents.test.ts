@@ -1,17 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 
 import * as configManager from '@core/config/configManager.js';
+import * as playerDataManager from '@core/data/playerDataManager.js';
 import {
   handleBeforeEntityHurt,
   handleBeforeExplosion,
   handleBeforeItemUse,
   handlePlayerInteractWithBlock,
+  handlePortalActivate,
 } from '@core/events/protectionEvents.js';
 import * as protectionService from '@core/events/protectionService.js';
 import { isLocationInSpawn } from '@core/events/protectionService.js';
+import * as landclaimManager from '@features/essentials/protection/landclaim/manager.js';
 import { setHome } from '@features/teleport/home/manager.js';
 import * as mc from '@minecraft/server';
-import { MinecraftDimensionTypes, MinecraftEntityTypes, MinecraftItemTypes } from '@minecraft/vanilla-data';
+import {
+  MinecraftBlockTypes,
+  MinecraftDimensionTypes,
+  MinecraftEntityTypes,
+  MinecraftItemTypes,
+} from '@minecraft/vanilla-data';
 
 import defaultConfig from '../../config.js';
 
@@ -396,5 +404,59 @@ describe('protectionEvents & spawn safety', () => {
 
     handleBeforeEntityHurt(fakeEvent);
     expect(fakeEvent.cancel).toBeFalse();
+  });
+
+  it('extinguishes Nether portal on portalActivate when netherLock is active', () => {
+    const lockSpy = spyOn(playerDataManager, 'getLockState').mockImplementation((dim) => dim === 'nether');
+    const setType = mock();
+    const dimension = {
+      id: MinecraftDimensionTypes.Overworld,
+      getBlock: () => ({ typeId: MinecraftBlockTypes.Portal, setType }),
+    } as unknown as mc.Dimension;
+    const player = {
+      id: 'p_portal_1',
+      name: 'PortalUser',
+      isValid: true,
+      hasTag: () => false,
+      onScreenDisplay: { setActionBar: mock() },
+    } as unknown as mc.Player;
+
+    handlePortalActivate({
+      dimension,
+      location: { x: 0, y: 64, z: 0 },
+      player,
+    } as unknown as mc.PortalActivateAfterEvent);
+
+    lockSpy.mockRestore();
+    expect(setType).toHaveBeenCalledWith(MinecraftBlockTypes.Air);
+  });
+
+  it('extinguishes Nether portal on portalActivate inside claimed land without permission', () => {
+    const lockSpy = spyOn(playerDataManager, 'getLockState').mockReturnValue(false);
+    const modifySpy = spyOn(landclaimManager, 'canPlayerModify').mockReturnValue(false);
+    protectionFlagsSpy = spyOn(protectionService, 'getProtectionFlags').mockReturnValue({
+      preventBlockPlacing: false,
+    } as any);
+    const setType = mock();
+    const dimension = {
+      id: MinecraftDimensionTypes.Overworld,
+      getBlock: () => ({ typeId: MinecraftBlockTypes.Portal, setType }),
+    } as unknown as mc.Dimension;
+    const player = {
+      id: 'p_portal_2',
+      name: 'ClaimTrespasser',
+      isValid: true,
+      onScreenDisplay: { setActionBar: mock() },
+    } as unknown as mc.Player;
+
+    handlePortalActivate({
+      dimension,
+      location: { x: 50, y: 64, z: 50 },
+      player,
+    } as unknown as mc.PortalActivateAfterEvent);
+
+    lockSpy.mockRestore();
+    modifySpy.mockRestore();
+    expect(setType).toHaveBeenCalledWith(MinecraftBlockTypes.Air);
   });
 });
