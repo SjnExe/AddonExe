@@ -15,7 +15,7 @@ const currencySuffixes = [
   { value: 1e3, symbol: 'k' },
 ] as const;
 
-const parseCurrencyRegex = /^(\d+(?:\.\d+)?|\.\d+)([kmbt]?)$/;
+const parseCurrencyRegex = /^(\d+(?:\.\d+)?|\.\d+)([kKmMbBtTqQsS]?)$/;
 const trailingZeroesRegex = /\.00$/;
 const trailingDecimalZeroRegex = /(\.\d)0$/;
 
@@ -60,7 +60,7 @@ export function parseCurrency(input: string | number): number {
     return Number.NaN;
   }
 
-  const normalized = input.trim().toLowerCase();
+  const normalized = input.trim();
   const match = parseCurrencyRegex.exec(normalized);
 
   if (!match) {
@@ -82,20 +82,40 @@ export function parseCurrency(input: string | number): number {
 
   let multiplier = 1;
   switch (suffix) {
-    case 'k': {
+    case 'k':
+    case 'K': {
       multiplier = 1000;
       break;
     }
-    case 'm': {
+    case 'm':
+    case 'M': {
       multiplier = 1_000_000;
       break;
     }
-    case 'b': {
+    case 'b':
+    case 'B': {
       multiplier = 1_000_000_000;
       break;
     }
-    case 't': {
+    case 't':
+    case 'T': {
       multiplier = 1_000_000_000_000;
+      break;
+    }
+    case 'q': {
+      multiplier = 1e15;
+      break;
+    }
+    case 'Q': {
+      multiplier = 1e18;
+      break;
+    }
+    case 's': {
+      multiplier = 1e21;
+      break;
+    }
+    case 'S': {
+      multiplier = 1e24;
       break;
     }
     default: {
@@ -180,7 +200,7 @@ export function validateCurrencyAmount(amountStr: string, requirePositive = true
     return undefined;
   }
 
-  if (Math.abs(amount - Number.parseFloat(amount.toFixed(2))) > 1e-6) {
+  if (!Number.isInteger(amount) && Math.abs(amount - Number.parseFloat(amount.toFixed(2))) > 1e-6) {
     return undefined;
   }
 

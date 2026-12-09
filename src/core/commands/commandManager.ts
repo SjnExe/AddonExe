@@ -157,8 +157,9 @@ class CommandManager {
 
           // Register all aliases as separate slash commands
           if (isDefined(command.aliases)) {
+            const disabledAliases = new Set((command.disabledSlashAliases ?? []).map((a) => a.toLowerCase()));
             for (const alias of command.aliases) {
-              if (isDefined(command.disabledSlashAliases) && command.disabledSlashAliases.includes(alias)) {
+              if (disabledAliases.has(alias.toLowerCase())) {
                 continue; // Skip slash command registration for this alias
               }
               this._registerSlashCommand(customCommandRegistry, command, alias);
@@ -252,6 +253,10 @@ class CommandManager {
   }
 
   private _executePlayerCommand(player: mc.Player, command: CustomCommand, args: Record<string, unknown>) {
+    if (!player.isValid) {
+      return;
+    }
+
     if (typeof player.hasTag === 'function' && player.hasTag(frozenTag)) {
       if (!allowedWhenFrozen.has(command.name.toLowerCase()) && !hasPermission(player, 'group.admin')) {
         player.sendMessage('§cYou cannot use commands while frozen (except /xmsg, /r, and /report).');
@@ -369,21 +374,22 @@ class CommandManager {
     name: string,
     isRetry = false,
   ) {
-    if (this.registeredSlashCommands.has(name)) {
+    const normalizedName = name.toLowerCase();
+    if (this.registeredSlashCommands.has(normalizedName)) {
       return;
     }
 
-    debugLog(`[CommandManager] Attempting to register slash command: ${name}`);
+    debugLog(`[CommandManager] Attempting to register slash command: ${normalizedName}`);
 
     // Check for vanilla collision before registering
-    if (!isRetry && this.vanillaCommands.has(name)) {
-      const newName = `x${name}`;
-      debugLog(`[CommandManager] Collision detected for '${name}'. Retrying as '${newName}'.`);
+    if (!isRetry && this.vanillaCommands.has(normalizedName)) {
+      const newName = `x${normalizedName}`;
+      debugLog(`[CommandManager] Collision detected for '${normalizedName}'. Retrying as '${newName}'.`);
       this._registerSlashCommand(customCommandRegistry, command, newName, true);
       return;
     }
 
-    const commandData = this.prepareCommandData(command, name, customCommandRegistry);
+    const commandData = this.prepareCommandData(command, normalizedName, customCommandRegistry);
 
     const commandCallback = (origin: mc.CustomCommandOrigin, ...rawArgs: unknown[]) => {
       const sourceEntity = origin.sourceEntity;
@@ -401,10 +407,14 @@ class CommandManager {
               },
             };
 
-      // Prepare and type-cast arguments
-      const allParams = command.parameters ?? [];
+      // Prepare and type-cast arguments in Bedrock's [mandatory..., optional...] parameter order
+      const rawParams = command.parameters ?? [];
+      const orderedParams = [
+        ...rawParams.filter((p) => p.optional !== true),
+        ...rawParams.filter((p) => p.optional === true),
+      ];
       const parsedArgs: Record<string, unknown> = {};
-      for (const [i, param] of allParams.entries()) {
+      for (const [i, param] of orderedParams.entries()) {
         if (isDefined(rawArgs[i]) && isDefined(param)) {
           let value = rawArgs[i];
           // Type-cast numbers and booleans if provided as raw strings
@@ -446,18 +456,18 @@ class CommandManager {
 
     try {
       customCommandRegistry.registerCommand(commandData, commandCallback);
-      this.registeredSlashCommands.add(name);
-      debugLog(`[CommandManager] Successfully registered slash command: ${name}`);
+      this.registeredSlashCommands.add(normalizedName);
+      debugLog(`[CommandManager] Successfully registered slash command: ${normalizedName}`);
     } catch (error: unknown) {
       const errStr = String(error);
       if (errStr.includes('already in use') && !isRetry) {
-        const newName = `x${name}`;
-        errorLog(`[CommandManager] Command alias '${name}' collision. Retrying as '${newName}'.`);
+        const newName = `x${normalizedName}`;
+        errorLog(`[CommandManager] Command alias '${normalizedName}' collision. Retrying as '${newName}'.`);
         this._registerSlashCommand(customCommandRegistry, command, newName, true);
         return;
       }
       if (error instanceof Error) {
-        errorLog(`[CommandManager] Failed to register slash command '${name}':`, error);
+        errorLog(`[CommandManager] Failed to register slash command '${normalizedName}':`, error);
       }
     }
   }

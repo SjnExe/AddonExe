@@ -1,5 +1,5 @@
 import { getConfig } from '@core/config/configManager.js';
-import { findPlayerByName, getPlayerFromCache } from '@core/data/playerCache.js';
+import { findPlayerByName, getAllPlayersFromCache, getPlayerFromCache } from '@core/data/playerCache.js';
 import { getPlayer } from '@core/data/playerDataManager.js';
 import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { getPlayerRank } from '@core/permissions/rankManager.js';
@@ -48,11 +48,26 @@ export function clearPlayerChatFilterState(playerId: string): void {
   lastChatMessage.delete(playerId);
 }
 
+let cachedBlockedWordsSource: string[] | undefined;
+let cachedNormalizedBlockedWords: string[] = [];
+
+function getNormalizedBlockedWords(rawWords: string[]): string[] {
+  if (rawWords === cachedBlockedWordsSource) {
+    return cachedNormalizedBlockedWords;
+  }
+  cachedBlockedWordsSource = rawWords;
+  cachedNormalizedBlockedWords = rawWords.map((w) => w.trim().toLowerCase()).filter((w) => w.length > 0);
+  return cachedNormalizedBlockedWords;
+}
+
+/** Clears in-memory chat filter state and cached blocked words for isolated test runs. */
 export function _clearChatFilterStateForTest(): void {
   lastChatTimestamp.clear();
   lastChatMessage.clear();
   globalChatMuted = false;
   slowmodeOverrideSeconds = undefined;
+  cachedBlockedWordsSource = undefined;
+  cachedNormalizedBlockedWords = [];
 }
 
 /**
@@ -120,7 +135,7 @@ export default function handleBeforeChatSend(event: mc.ChatSendBeforeEvent) {
 
   if (config.chat.enabled !== true) {
     if (config.ignore?.enabled) {
-      event.targets = mc.world.getAllPlayers().filter((r) => r.isValid && !isPlayerIgnored(r.id, player.id));
+      event.targets = getAllPlayersFromCache().filter((r) => r.isValid && !isPlayerIgnored(r.id, player.id));
     }
     return;
   }
@@ -160,12 +175,11 @@ export default function handleBeforeChatSend(event: mc.ChatSendBeforeEvent) {
       return;
     }
 
-    const blockedWords = config.chat.blockedWords ?? [];
+    const blockedWords = getNormalizedBlockedWords(config.chat.blockedWords ?? []);
     if (blockedWords.length > 0) {
       const cleanNoColor = stripColorCodes(normalizedMsg);
       for (const word of blockedWords) {
-        const w = word.trim().toLowerCase();
-        if (w.length > 0 && cleanNoColor.includes(w)) {
+        if (cleanNoColor.includes(word)) {
           event.cancel = true;
           player.sendMessage('§cYour message contains blocked language and was not sent.');
           return;
@@ -210,7 +224,7 @@ export default function handleBeforeChatSend(event: mc.ChatSendBeforeEvent) {
     const formattedMessage = `${prefix}${nameColor}${displayName}§r: ${msgColor}${finalMessageText}§r`;
 
     if (config.ignore?.enabled) {
-      for (const recipient of mc.world.getAllPlayers()) {
+      for (const recipient of getAllPlayersFromCache()) {
         if (recipient.isValid && !isPlayerIgnored(recipient.id, player.id)) {
           recipient.sendMessage(formattedMessage);
         }
@@ -224,7 +238,7 @@ export default function handleBeforeChatSend(event: mc.ChatSendBeforeEvent) {
     }
   } else {
     if (config.ignore?.enabled) {
-      event.targets = mc.world.getAllPlayers().filter((r) => r.isValid && !isPlayerIgnored(r.id, player.id));
+      event.targets = getAllPlayersFromCache().filter((r) => r.isValid && !isPlayerIgnored(r.id, player.id));
     }
     if (config.chat.logToConsole === true) {
       rawLog(`[CHAT] ${player.name}: ${finalMessageText}`);

@@ -82,6 +82,14 @@ export async function showPlayerManagementPanel(player: mc.Player, page: number 
   );
 }
 
+/**
+ * Displays the action menu for managing or interacting with a specific target player.
+ *
+ * @param player Staff or requesting player opening the panel.
+ * @param targetPlayerId Target player's unique identifier.
+ * @param targetPlayerName Target player's display name.
+ * @returns Promise resolving when the panel closes.
+ */
 export async function showPlayerActionsPanel(
   player: mc.Player,
   targetPlayerId: string,
@@ -158,17 +166,31 @@ export async function showPlayerActionsPanel(
       await showPlayerModerationHistoryPanel(player, targetPlayerName, targetPlayerId);
     });
     form.button('Teleport To', 'textures/ui/icon_map', () => {
+      if (!player.isValid) {
+        return;
+      }
       const target = getPlayerFromCache(targetPlayerId);
-      if (isDefined(target)) {
-        saveLastLocation(player);
-        teleportPlayerWithTransition(player, target.location, { dimension: target.dimension });
+      if (isDefined(target) && target.isValid) {
+        try {
+          saveLastLocation(player);
+          teleportPlayerWithTransition(player, target.location, { dimension: target.dimension });
+        } catch {
+          // Player or target invalidated concurrently
+        }
       }
     });
     form.button('Teleport Here', 'textures/ui/icon_map', () => {
+      if (!player.isValid) {
+        return;
+      }
       const target = getPlayerFromCache(targetPlayerId);
-      if (isDefined(target)) {
-        saveLastLocation(target);
-        teleportPlayerWithTransition(target, player.location, { dimension: player.dimension });
+      if (isDefined(target) && target.isValid) {
+        try {
+          saveLastLocation(target);
+          teleportPlayerWithTransition(target, player.location, { dimension: player.dimension });
+        } catch {
+          // Player or target invalidated concurrently
+        }
       }
     });
   }
@@ -179,11 +201,18 @@ export async function showPlayerActionsPanel(
         .textField('msg', 'Private Message', 'Type your message...', '')
         .submitButton('Send Message');
       const res = await modal.show(player);
+      if (!player.isValid) {
+        return;
+      }
       if (res && res.msg.trim().length > 0) {
-        const { sendPrivateMessage } = await import('@features/social/pm/manager.js');
-        const out = sendPrivateMessage(player, onlineTarget, res.msg.trim());
-        if (!out.success && out.message) {
-          player.sendMessage(out.message);
+        if (!onlineTarget.isValid) {
+          player.sendMessage(`§c${targetPlayerName} is no longer online.`);
+        } else {
+          const { sendPrivateMessage } = await import('@features/social/pm/manager.js');
+          const out = sendPrivateMessage(player, onlineTarget, res.msg.trim());
+          if (!out.success && out.message) {
+            player.sendMessage(out.message);
+          }
         }
       }
       await showPlayerActionsPanel(player, targetPlayerId, targetPlayerName);

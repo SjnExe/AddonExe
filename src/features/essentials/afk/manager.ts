@@ -1,6 +1,6 @@
 import { getConfig } from '@core/config/configManager.js';
 import { getPlayerFromCache } from '@core/data/playerCache.js';
-import { updatePlayerNameTag } from '@core/permissions/rankManager.js';
+import { registerAfkStatusProvider, updatePlayerNameTag } from '@core/permissions/rankManager.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 
@@ -14,6 +14,8 @@ const afkPlayers = new Map<string, AfkState>();
 export function isPlayerAfk(playerId: string): boolean {
   return afkPlayers.has(playerId);
 }
+
+registerAfkStatusProvider(isPlayerAfk);
 
 export function getPlayerAfkState(playerId: string): AfkState | undefined {
   return afkPlayers.get(playerId);

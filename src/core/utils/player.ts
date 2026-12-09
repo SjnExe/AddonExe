@@ -33,32 +33,46 @@ export function resolveTarget(input: string, executor: mc.Player): mc.Player[] {
   if (input.startsWith('@')) {
     // @s: Self
     if (lowerInput === '@s') {
-      return [executor];
+      return executor.isValid ? [executor] : [];
     }
 
     // @p: Nearest player (excluding self?) - Vanilla includes self usually.
     // Documentation memory says "@p excludes the executing player" in this codebase.
     if (lowerInput === '@p') {
+      if (!executor.isValid) {
+        return [];
+      }
       // Manual distance check to find nearest other
       let nearest: mc.Player | undefined;
       let minDist = Number.MAX_VALUE;
       const allPlayers = getAllPlayersFromCache();
+      let eLoc: mc.Vector3;
+      let executorDimId: string;
+      try {
+        eLoc = executor.location;
+        executorDimId = executor.dimension.id;
+      } catch {
+        return [];
+      }
 
       for (const player of allPlayers) {
-        if (player.id === executor.id || !player.isValid || player.dimension.id !== executor.dimension.id) {
-          continue;
-        }
-        // Direct squared distance check without sqrt overhead
-        const pLoc = player.location;
-        const eLoc = executor.location;
-        const dx = pLoc.x - eLoc.x;
-        const dy = pLoc.y - eLoc.y;
-        const dz = pLoc.z - eLoc.z;
-        const distSq = dx * dx + dy * dy + dz * dz;
+        try {
+          if (player.id === executor.id || !player.isValid || player.dimension.id !== executorDimId) {
+            continue;
+          }
+          // Direct squared distance check without sqrt overhead
+          const pLoc = player.location;
+          const dx = pLoc.x - eLoc.x;
+          const dy = pLoc.y - eLoc.y;
+          const dz = pLoc.z - eLoc.z;
+          const distSq = dx * dx + dy * dy + dz * dz;
 
-        if (distSq < minDist) {
-          minDist = distSq;
-          nearest = player;
+          if (distSq < minDist) {
+            minDist = distSq;
+            nearest = player;
+          }
+        } catch {
+          // Player invalidated concurrently
         }
       }
       return nearest ? [nearest] : [];
@@ -227,10 +241,13 @@ export function resolveSingleOnlineTarget(
   return { player: targetPlayer };
 }
 
+/** Reinitializes all currently cached online players through the join pipeline. */
 export function reinitializeOnlinePlayers() {
   const players = getAllPlayersFromCache();
   for (const player of players) {
-    handlePlayerJoin(player);
+    if (player.isValid) {
+      handlePlayerJoin(player);
+    }
   }
 }
 

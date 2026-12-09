@@ -1,8 +1,8 @@
 import { getConfig } from '@core/config/configManager.js';
 import { getPlayerFromCache } from '@core/data/playerCache.js';
 import { getPlayerNameById, loadPlayerData, setPlayerRanks } from '@core/data/playerDataManager.js';
-import { canAssignRankToPlayer, isAdmin, isOwner } from '@core/permissions/permissionEngine.js';
-import { canTarget, getAllRanks, updatePlayerNameTag } from '@core/permissions/rankManager.js';
+import { isAdmin, isOwner } from '@core/permissions/permissionEngine.js';
+import { canAssignRankToPlayer, canTarget, getAllRanks, updatePlayerNameTag } from '@core/permissions/rankManager.js';
 import { showPanel } from '@core/ui/uiManager.js';
 import { isDefined } from '@lib/guards.js';
 import * as mc from '@minecraft/server';

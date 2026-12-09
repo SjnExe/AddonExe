@@ -320,6 +320,20 @@ export function getVisibleSystems(player: mc.Player): SystemDefinition[] {
   return getSystemRegistry().filter((sys) => sys.hidden !== true);
 }
 
+let cachedRegistryRef: SystemDefinition[] | undefined;
+let cachedVisibleCategories: SystemItem[] | undefined;
+const cachedSystemsByCategory = new Map<string, SystemItem[]>();
+
+function syncUiRegistryCaches(): SystemDefinition[] {
+  const registry = getSystemRegistry();
+  if (registry !== cachedRegistryRef) {
+    cachedRegistryRef = registry;
+    cachedVisibleCategories = undefined;
+    cachedSystemsByCategory.clear();
+  }
+  return registry;
+}
+
 /**
  * Returns unique categories available to the player.
  *
@@ -327,21 +341,26 @@ export function getVisibleSystems(player: mc.Player): SystemDefinition[] {
  * @returns Sorted category items.
  */
 export function getVisibleCategories(player: mc.Player): SystemItem[] {
-  const systems = getVisibleSystems(player);
-  const categories = new Set<string>();
-  for (const sys of systems) {
-    if (sys.category !== undefined && sys.category.length > 0) {
-      categories.add(sys.category);
-    }
+  if (!hasPermission(player, 'ui.panel.admin')) {
+    return [];
   }
-
-  const sortedCategories = [...categories].sort((a, b) => a.localeCompare(b));
-
-  return sortedCategories.map((cat) => ({
-    id: cat,
-    title: cat === 'Games' ? 'Games System' : `${cat} Settings`,
-    icon: categoryIcons[cat] ?? 'textures/ui/settings_glyph_color_2x',
-  }));
+  const registry = syncUiRegistryCaches();
+  if (!cachedVisibleCategories) {
+    const categories = new Set<string>();
+    for (const sys of registry) {
+      if (sys.hidden !== true && sys.category !== undefined && sys.category.length > 0) {
+        categories.add(sys.category);
+      }
+    }
+    cachedVisibleCategories = [...categories]
+      .sort((a, b) => a.localeCompare(b))
+      .map((cat) => ({
+        id: cat,
+        title: cat === 'Games' ? 'Games System' : `${cat} Settings`,
+        icon: categoryIcons[cat] ?? 'textures/ui/settings_glyph_color_2x',
+      }));
+  }
+  return cachedVisibleCategories;
 }
 
 /**
@@ -352,12 +371,21 @@ export function getVisibleCategories(player: mc.Player): SystemItem[] {
  * @returns Sorted system items in the category.
  */
 export function getSystemsByCategory(player: mc.Player, category: string): SystemItem[] {
-  const systems = getVisibleSystems(player).filter((sys) => sys.category === category);
-  return systems
-    .map((sys) => ({
-      id: sys.id,
-      title: sys.title,
-      icon: sys.icon,
-    }))
-    .toSorted((a, b) => stripColorCodes(a.title).localeCompare(stripColorCodes(b.title)));
+  if (!hasPermission(player, 'ui.panel.admin')) {
+    return [];
+  }
+  const registry = syncUiRegistryCaches();
+  let cached = cachedSystemsByCategory.get(category);
+  if (!cached) {
+    cached = registry
+      .filter((sys) => sys.hidden !== true && sys.category === category)
+      .map((sys) => ({
+        id: sys.id,
+        title: sys.title,
+        icon: sys.icon,
+      }))
+      .toSorted((a, b) => stripColorCodes(a.title).localeCompare(stripColorCodes(b.title)));
+    cachedSystemsByCategory.set(category, cached);
+  }
+  return cached;
 }

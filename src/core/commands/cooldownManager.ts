@@ -1,6 +1,7 @@
 import {
   _clearCooldownsForTest,
   clearCooldown,
+  clearCooldownsByPrefix,
   clearExpiredCooldowns,
   getCooldown,
   setCooldown,
@@ -46,7 +47,11 @@ export function getRemainingCommandCooldown(playerId: string, commandName: strin
  * @param commandName Optional specific command name.
  */
 export function clearCommandCooldown(playerId: string, commandName?: string): void {
-  clearCooldown(playerId, isDefined(commandName) ? toCommandIdentifier(commandName) : undefined, false);
+  if (isDefined(commandName)) {
+    clearCooldown(playerId, toCommandIdentifier(commandName), false);
+    return;
+  }
+  clearCooldownsByPrefix(playerId, commandCooldownPrefix, false);
 }
 
 /**

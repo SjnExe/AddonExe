@@ -1,7 +1,85 @@
 import { errorLog } from '@core/utils/logger.js';
 import * as mc from '@minecraft/server';
 
-const chunkSize = 30_000; // Safe limit below 32kb
+const chunkSize = 30_000;
+
+/**
+ * Computes the UTF-8 byte length of a single Unicode code point.
+ *
+ * @param codePoint Unicode code point value.
+ */
+function utf8ByteLengthOfCodePoint(codePoint: number): number {
+  if (codePoint <= 0x7f) {
+    return 1;
+  }
+  if (codePoint <= 0x7ff) {
+    return 2;
+  }
+  if (codePoint <= 0xffff) {
+    return 3;
+  }
+  return 4;
+}
+
+/**
+ * Splits a string into chunks where each chunk's UTF-8 byte length does not exceed `maxBytes` without splitting
+ * surrogate pairs.
+ *
+ * @param input Input string to chunk.
+ * @param maxBytes Maximum UTF-8 byte budget per chunk.
+ * @returns Array of UTF-8 byte-bounded string chunks.
+ */
+export function sliceByUtf8Bytes(input: string, maxBytes = chunkSize): string[] {
+  if (input.length === 0) {
+    return [''];
+  }
+  // Fast path: max 3 UTF-8 bytes per UTF-16 code unit (surrogate pairs are 2 code units = 4 bytes <= 6 bytes).
+  if (input.length * 3 <= maxBytes) {
+    return [input];
+  }
+
+  const shards: string[] = [];
+  let sliceStart = 0;
+  let currentBytes = 0;
+  let i = 0;
+
+  while (i < input.length) {
+    const codePoint = input.codePointAt(i)!;
+    const charUnits = codePoint > 0xffff ? 2 : 1;
+    const charBytes = utf8ByteLengthOfCodePoint(codePoint);
+
+    if (currentBytes + charBytes > maxBytes && i > sliceStart) {
+      shards.push(input.slice(sliceStart, i));
+      sliceStart = i;
+      currentBytes = 0;
+    }
+
+    currentBytes += charBytes;
+    i += charUnits;
+  }
+
+  if (sliceStart < input.length) {
+    shards.push(input.slice(sliceStart));
+  }
+
+  return shards;
+}
+
+/**
+ * Returns the total dynamic property byte count currently used on the world, or `0` if unavailable.
+ *
+ * @returns Total byte count across all world dynamic properties.
+ */
+export function getWorldDynamicPropertyByteCount(): number {
+  if (typeof mc.world?.getDynamicPropertyTotalByteCount === 'function') {
+    try {
+      return mc.world.getDynamicPropertyTotalByteCount();
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}
 
 /** Utility for persisting structured data across dynamic properties with automatic sharding and rollback safety. */
 export class StorageManager {
@@ -24,6 +102,9 @@ export class StorageManager {
     let backupCompleted = false;
     try {
       const jsonString = JSON.stringify(data);
+      const shardPayloads = sliceByUtf8Bytes(jsonString, chunkSize);
+      const chunks = shardPayloads.length;
+
       previousMeta = mc.world.getDynamicProperty(`${this.dbName}:meta`);
       const backupCount = typeof previousMeta === 'number' ? previousMeta : 0;
       for (let i = 0; i < backupCount; i++) {
@@ -31,13 +112,9 @@ export class StorageManager {
       }
       backupCompleted = true;
 
-      const totalLength = jsonString.length;
-      const chunks = Math.ceil(totalLength / chunkSize);
-
       const writeShards = () => {
         for (let i = 0; i < chunks; i++) {
-          const chunk = jsonString.slice(i * chunkSize, (i + 1) * chunkSize);
-          mc.world.setDynamicProperty(`${this.dbName}:${i}`, chunk);
+          mc.world.setDynamicProperty(`${this.dbName}:${i}`, shardPayloads[i]);
         }
       };
 
@@ -49,15 +126,9 @@ export class StorageManager {
         }
       };
 
-      if (typeof previousMeta !== 'number') {
-        writeShards();
-        cleanupOldChunks();
-        mc.world.setDynamicProperty(`${this.dbName}:meta`, chunks);
-      } else {
-        mc.world.setDynamicProperty(`${this.dbName}:meta`, chunks);
-        writeShards();
-        cleanupOldChunks();
-      }
+      writeShards();
+      cleanupOldChunks();
+      mc.world.setDynamicProperty(`${this.dbName}:meta`, chunks);
       return 'saved';
     } catch (error) {
       let rolledBack = false;
@@ -113,12 +184,11 @@ export class StorageManager {
       const jsonString = JSON.stringify(data);
       yield; // Yield after stringify (heavy op)
 
-      const totalLength = jsonString.length;
-      const chunks = Math.ceil(totalLength / chunkSize);
+      const shardPayloads = sliceByUtf8Bytes(jsonString, chunkSize);
+      const chunks = shardPayloads.length;
 
       for (let i = 0; i < chunks; i++) {
-        const chunk = jsonString.slice(i * chunkSize, (i + 1) * chunkSize);
-        mc.world.setDynamicProperty(`${this.dbName}:${i}`, chunk);
+        mc.world.setDynamicProperty(`${this.dbName}:${i}`, shardPayloads[i]);
         if (i % 2 === 0) {
           yield;
         } // Yield every 2 chunks

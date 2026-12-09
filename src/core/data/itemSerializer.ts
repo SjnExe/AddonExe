@@ -176,7 +176,11 @@ export function deserializeItem(data: SerializedItem): mc.ItemStack | undefined 
     }
 
     if (isDefined(data.lore)) {
-      itemStack.setLore(data.lore);
+      try {
+        itemStack.setLore(data.lore);
+      } catch {
+        // Ignore invalid lore entries
+      }
     }
 
     // Durability
@@ -227,10 +231,18 @@ export function deserializeItem(data: SerializedItem): mc.ItemStack | undefined 
 
     // Can Destroy / Can Place On
     if (isDefined(data.canDestroy)) {
-      itemStack.setCanDestroy(data.canDestroy);
+      try {
+        itemStack.setCanDestroy(data.canDestroy);
+      } catch {
+        // Ignore invalid block identifiers
+      }
     }
     if (isDefined(data.canPlaceOn)) {
-      itemStack.setCanPlaceOn(data.canPlaceOn);
+      try {
+        itemStack.setCanPlaceOn(data.canPlaceOn);
+      } catch {
+        // Ignore invalid block identifiers
+      }
     }
 
     if (isDefined(data.dynamicProperties) && typeof itemStack.setDynamicProperty === 'function') {

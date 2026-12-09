@@ -9,10 +9,21 @@ import { MinecraftEntityTypes } from '@minecraft/vanilla-data';
 export const eventName = 'entityHurt';
 
 const pendingHealthRefreshes = new Set<string>();
+const lastGraveSnapshotTick = new Map<string, number>();
 
 /** Clears pending health refreshes for test isolation. */
 export function _clearEntityHurtStateForTest(): void {
   pendingHealthRefreshes.clear();
+  lastGraveSnapshotTick.clear();
+}
+
+function snapshotGraveOncePerTick(player: mc.Player): void {
+  const currentTick = mc.system.currentTick;
+  if (lastGraveSnapshotTick.get(player.id) === currentTick) {
+    return;
+  }
+  lastGraveSnapshotTick.set(player.id, currentTick);
+  snapshotPlayerInventoryForGrave(player);
 }
 
 /**
@@ -49,7 +60,7 @@ function handleEntityHurt(event: mc.EntityHurtAfterEvent): void {
   }
 
   recordMovementDamage(victim.id);
-  snapshotPlayerInventoryForGrave(victim as mc.Player);
+  snapshotGraveOncePerTick(victim as mc.Player);
 
   const config = getConfig();
   if (config.playerInfo?.healthIndicator?.enabled === true) {
@@ -89,7 +100,7 @@ export function handleEntityHealthChanged(event: mc.EntityHealthChangedAfterEven
   }
 
   if (event.newValue < event.oldValue) {
-    snapshotPlayerInventoryForGrave(victim as mc.Player);
+    snapshotGraveOncePerTick(victim as mc.Player);
   }
 
   const config = getConfig();

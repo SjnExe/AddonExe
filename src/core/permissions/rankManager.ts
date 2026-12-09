@@ -4,22 +4,35 @@ import { getRanksConfig, saveRanksConfig } from '@core/config/configurations.js'
 import { findPlayerByName, getAllPlayersFromCache, getPlayerFromCache } from '@core/data/playerCache.js';
 import * as playerDataManager from '@core/data/playerDataManager.js';
 import * as permissionEngine from '@core/permissions/permissionEngine.js';
+import {
+  clearRanksRegistryForTest,
+  getAllRanks,
+  getRankById,
+  syncRanksRegistry,
+} from '@core/permissions/rankRegistry.js';
 import { developerBadge, isDeveloperPlayer } from '@core/utils/constants.js';
 import { debugLog, errorLog } from '@core/utils/logger.js';
-import { isPlayerAfk } from '@features/essentials/afk/manager.js';
 import { RankDefinition } from '@features/ranks/config.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 
 import { config as Config } from '../../config.js';
 
-let sortedRanks: RankDefinition[] = [];
+export { getAllRanks, getRankById };
 
 // Cache for player ranks: Map<playerId, { rank: RankDefinition, tick: number }>
 const rankCache = new Map<string, { rank: RankDefinition; tick: number }>();
 
-// Cache for rank definitions by ID for O(1) lookups
-const ranksMap = new Map<string, RankDefinition>();
+let afkStatusProvider: (playerId: string) => boolean = () => false;
+
+/**
+ * Registers an AFK status lookup callback without coupling core permissions to feature modules.
+ *
+ * @param provider Callback returning true when the specified player ID is AFK.
+ */
+export function registerAfkStatusProvider(provider: (playerId: string) => boolean): void {
+  afkStatusProvider = provider;
+}
 
 let configHookRegistered = false;
 
@@ -49,25 +62,18 @@ registerNameTagConfigHook();
  */
 export function reloadRanks() {
   const allRanks = getRanksConfig().rankDefinitions;
-  sortedRanks = [...allRanks].toSorted((a, b) => a.priority - b.priority);
-
-  // Rebuild ranks map
-  ranksMap.clear();
-  for (const rank of allRanks) {
-    ranksMap.set(rank.id, rank);
-  }
+  syncRanksRegistry(allRanks);
 
   // Clear cache on reload
   rankCache.clear();
   permissionEngine.invalidateAllRankCaches();
-  debugLog(`[RankManager] Reloaded and sorted ${sortedRanks.length} ranks.`);
+  debugLog(`[RankManager] Reloaded ${allRanks.length} ranks.`);
 }
 
 /** Clears internal rank definitions and player rank caches for test isolation. */
 export function _clearRankManagerForTest(): void {
   rankCache.clear();
-  ranksMap.clear();
-  sortedRanks = [];
+  clearRanksRegistryForTest();
 }
 
 /** Initializes the rank manager by loading and sorting ranks. This is called once at startup. */
@@ -75,9 +81,10 @@ export function clearPlayerRankCache(playerId: string): void {
   rankCache.delete(playerId);
 }
 
+/** Initializes the rank manager by loading and indexing all configured ranks at startup. */
 export function initialize() {
   reloadRanks();
-  debugLog(`[RankManager] Initialized ${sortedRanks.length} ranks.`);
+  debugLog(`[RankManager] Initialized ${getAllRanks().length} ranks.`);
 }
 
 /**
@@ -211,32 +218,56 @@ export function canTarget(
 }
 
 /**
- * Gets a rank definition by its ID.
+ * Evaluates whether an editor is permitted to grant or revoke a rank for a target player.
  *
- * @param rankId The ID of the rank to get.
+ * @param editor Player or console executor attempting the change.
+ * @param targetPlayerId Target player ID.
+ * @param rankId Rank ID being assigned or revoked.
+ * @returns Result object indicating whether the assignment is allowed and an optional denial reason.
  */
-export function getRankById(rankId: string): RankDefinition | undefined {
-  const cachedRank = ranksMap.get(rankId);
-  if (cachedRank) {
-    return cachedRank;
+export function canAssignRankToPlayer(
+  editor: mc.Player | CommandExecutor,
+  targetPlayerId: string,
+  rankId: string,
+): { allowed: boolean; reason?: string } {
+  const cleanRankId = rankId.trim().toLowerCase();
+
+  if (cleanRankId === 'owner') {
+    if (editor instanceof mc.Player) {
+      return {
+        allowed: false,
+        reason: '§cThe Owner rank can only be granted via /function owner (or server console).',
+      };
+    }
+    return { allowed: true };
   }
 
-  // Fallback if map isn't populated yet (e.g. before initialization)
-  const allRanks = getRanksConfig().rankDefinitions;
-  const rank = allRanks.find((r) => r.id === rankId);
-  if (rank) {
-    ranksMap.set(rank.id, rank);
+  if (cleanRankId === 'admin' && !permissionEngine.isOwner(editor)) {
+    return { allowed: false, reason: '§cOnly the Server Owner can grant or revoke the Admin rank.' };
   }
-  return rank;
-}
 
-/**
- * Gets all rank definitions.
- *
- * @returns Array of rank definitions.
- */
-export function getAllRanks(): RankDefinition[] {
-  return getRanksConfig().rankDefinitions;
+  if (!permissionEngine.isAdmin(editor)) {
+    return { allowed: false, reason: '§cYou do not have permission to manage player ranks.' };
+  }
+
+  if (editor instanceof mc.Player && !permissionEngine.isOwner(editor)) {
+    if (editor.id !== targetPlayerId && !canTarget(editor, targetPlayerId)) {
+      return {
+        allowed: false,
+        reason: '§cYou cannot modify the ranks of a player with the same or higher rank than you.',
+      };
+    }
+    const editorRank = getPlayerRank(editor);
+    const targetRankDef = getRankById(cleanRankId);
+    if (isDefined(targetRankDef) && targetRankDef.priority <= editorRank.priority) {
+      return {
+        allowed: false,
+        reason: '§cYou cannot grant or revoke a rank with equal or higher priority than your own.',
+      };
+    }
+  }
+
+  return { allowed: true };
 }
 
 /** Updates all player ranks and nametags across online cached players. */
@@ -267,7 +298,7 @@ export function updatePlayerNameTag(player: mc.Player, config: typeof Config = g
   const nameTagStyle = (isDefined(config.ranks) ? config.ranks.nameTagStyle : undefined) ?? 'above';
 
   // Hardcoded brackets: §e[§r PREFIX §e]§r
-  const afkPrefix = isPlayerAfk(player.id) ? '§7[AFK]§r' : '';
+  const afkPrefix = afkStatusProvider(player.id) ? '§7[AFK]§r' : '';
   const devPrefix = isDeveloperPlayer(player.name) ? developerBadge : '';
   const baseRankPrefix = rankPrefix === '' ? '' : `§e[§r${rankPrefix}§e]§r`;
   const finalPrefix = [afkPrefix, devPrefix, baseRankPrefix].filter(Boolean).join(' ');

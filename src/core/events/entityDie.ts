@@ -26,8 +26,22 @@ interface MobKillWindow {
 }
 
 const playerMobKillWindows = new Map<string, Map<string, MobKillWindow>>();
+let lastPruneTimestamp = 0;
+
+/**
+ * Clears tracked mob kill windows for a disconnected player.
+ *
+ * @param playerId Unique player identifier.
+ */
+export function clearPlayerMobKillWindow(playerId: string): void {
+  playerMobKillWindows.delete(playerId);
+}
 
 function pruneExpiredMobKillWindows(now: number, windowMs: number): void {
+  if (now - lastPruneTimestamp < Math.max(windowMs, 60_000)) {
+    return;
+  }
+  lastPruneTimestamp = now;
   for (const [playerId, mobMap] of playerMobKillWindows) {
     for (const [mobId, entry] of mobMap) {
       if (now - entry.windowStart >= windowMs) {

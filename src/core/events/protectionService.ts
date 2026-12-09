@@ -86,6 +86,22 @@ function getZonesForDimension(zones: WorldProtectionZone[], dimensionId: string)
   return cachedZonesByDimension.get(dimensionId) ?? [];
 }
 
+function mergeProtectionFlags(target: ProtectionFlags, source: Partial<ProtectionFlags>): void {
+  target.preventPvP = target.preventPvP || Boolean(source.preventPvP);
+  target.preventHostileDamage = target.preventHostileDamage || Boolean(source.preventHostileDamage);
+  target.preventHostileMobSpawning = target.preventHostileMobSpawning || Boolean(source.preventHostileMobSpawning);
+  target.preventBlockBreaking = target.preventBlockBreaking || Boolean(source.preventBlockBreaking);
+  target.preventBlockPlacing = target.preventBlockPlacing || Boolean(source.preventBlockPlacing);
+  target.preventExplosions = target.preventExplosions || Boolean(source.preventExplosions);
+  target.preventBlockInteraction = target.preventBlockInteraction || Boolean(source.preventBlockInteraction);
+  target.preventItemPickup = target.preventItemPickup || Boolean(source.preventItemPickup);
+  target.preventFallDamage = target.preventFallDamage || Boolean(source.preventFallDamage);
+  target.preventMagicDamage = target.preventMagicDamage || Boolean(source.preventMagicDamage);
+  target.preventMobGriefing = target.preventMobGriefing || Boolean(source.preventMobGriefing);
+  target.preventEntityInteraction = target.preventEntityInteraction || Boolean(source.preventEntityInteraction);
+  target.preventProjectileUsage = target.preventProjectileUsage || Boolean(source.preventProjectileUsage);
+}
+
 /**
  * Evaluates active world protection zones and spawn protection bounds for a coordinate.
  *
@@ -117,22 +133,6 @@ export function getProtectionFlags(location: Vector3, dimensionId: string): Prot
   const lx = location.x;
   const ly = location.y;
   const lz = location.z;
-
-  function mergeProtectionFlags(target: ProtectionFlags, source: Partial<ProtectionFlags>): void {
-    target.preventPvP = target.preventPvP || Boolean(source.preventPvP);
-    target.preventHostileDamage = target.preventHostileDamage || Boolean(source.preventHostileDamage);
-    target.preventHostileMobSpawning = target.preventHostileMobSpawning || Boolean(source.preventHostileMobSpawning);
-    target.preventBlockBreaking = target.preventBlockBreaking || Boolean(source.preventBlockBreaking);
-    target.preventBlockPlacing = target.preventBlockPlacing || Boolean(source.preventBlockPlacing);
-    target.preventExplosions = target.preventExplosions || Boolean(source.preventExplosions);
-    target.preventBlockInteraction = target.preventBlockInteraction || Boolean(source.preventBlockInteraction);
-    target.preventItemPickup = target.preventItemPickup || Boolean(source.preventItemPickup);
-    target.preventFallDamage = target.preventFallDamage || Boolean(source.preventFallDamage);
-    target.preventMagicDamage = target.preventMagicDamage || Boolean(source.preventMagicDamage);
-    target.preventMobGriefing = target.preventMobGriefing || Boolean(source.preventMobGriefing);
-    target.preventEntityInteraction = target.preventEntityInteraction || Boolean(source.preventEntityInteraction);
-    target.preventProjectileUsage = target.preventProjectileUsage || Boolean(source.preventProjectileUsage);
-  }
 
   // 1. Check World Protection Zones (pre-normalized bounds, O(1) dimension bucket)
   for (let i = 0; i < dimZones.length; i++) {

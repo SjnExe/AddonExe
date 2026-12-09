@@ -70,6 +70,9 @@ export function startTeleportWarmup(
   teleportName = 'teleport',
   onCancel?: () => void,
 ): void {
+  if (!player?.isValid) {
+    return;
+  }
   cancelActiveTeleportWarmup(player.id);
 
   if (typeof player.hasTag === 'function' && player.hasTag(frozenTag)) {
@@ -108,8 +111,14 @@ export function startTeleportWarmup(
   }
 
   let remainingSeconds = durationSeconds;
-  const initialLocation = { x: player.location.x, y: player.location.y, z: player.location.z };
-  const dimensionId = player.dimension.id;
+  let initialLocation: mc.Vector3;
+  let dimensionId: string;
+  try {
+    initialLocation = { x: player.location.x, y: player.location.y, z: player.location.z };
+    dimensionId = player.dimension.id;
+  } catch {
+    return;
+  }
   let intervalId: number | undefined = undefined;
   let hurtListener: ((event: mc.EntityHurtAfterEvent) => void) | undefined = undefined;
 
@@ -144,7 +153,7 @@ export function startTeleportWarmup(
   activePlayerWarmups.set(player.id, cancel);
 
   hurtListener = (event: mc.EntityHurtAfterEvent) => {
-    if (event.hurtEntity.id === player.id) {
+    if (event.hurtEntity?.isValid !== false && event.hurtEntity?.id === player.id) {
       if (player.isValid) {
         try {
           setActionBarOverride(player, '§cTeleport canceled because you took damage.', 3000);
