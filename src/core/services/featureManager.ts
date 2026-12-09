@@ -1,6 +1,56 @@
 import { getConfig } from '@core/config/configManager.js';
 import * as configs from '@core/config/configurations.js';
 
+type MainConfig = ReturnType<typeof getConfig>;
+
+const featureChecks: Record<string, (mainConfig: MainConfig | undefined) => boolean> = {
+  eco: (c) => c?.economy?.enabled === true,
+  'eco.shop': (c) => c?.economy?.enabled === true && c?.shop?.enabled === true,
+  'eco.ah': (c) => c?.economy?.enabled === true && c?.auctionHouse?.enabled === true,
+  'eco.bounty': (c) => c?.economy?.enabled === true && c?.bounties?.enabled === true,
+  'eco.trade': (c) => c?.economy?.enabled === true && c?.trading?.enabled === true,
+  'eco.bank': (c) => c?.economy?.enabled === true && c?.bank?.enabled === true,
+  'eco.playtime': (c) => c?.economy?.enabled === true && c?.playtimeRewards?.enabled === true,
+
+  'util.daily': (c) => c?.dailyRewards?.enabled === true,
+  'util.kit': (c) => c?.kits?.enabled === true,
+  'util.vote': (c) => c?.voting?.enabled === true,
+  'util.sidebar': () => configs.getSidebarConfig()?.enabled === true,
+
+  soc: () => configs.getFriendConfig()?.enabled === true,
+  'soc.team': () => configs.getTeamConfig()?.enabled === true,
+  'soc.mail': (c) => c?.mail?.enabled === true,
+
+  game: () => configs.getGamesConfig()?.enabled === true,
+  'game.tictactoe': () =>
+    configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.ticTacToe?.enabled === true,
+  'game.rps': () => configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.rps?.enabled === true,
+  'game.minesweeper': () =>
+    configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.minesweeper?.enabled === true,
+  'game.coinflip': () =>
+    configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.coinFlip?.enabled === true,
+  'game.2048': () => configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.game2048?.enabled === true,
+  'game.connect4': () =>
+    configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.connect4?.enabled === true,
+  'game.codebreaker': () =>
+    configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.codebreaker?.enabled === true,
+  'game.scramble': () =>
+    configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.scramble?.enabled === true,
+  'game.fastmath': () =>
+    configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.fastMath?.enabled === true,
+  'game.numberguess': () =>
+    configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.numberGuess?.enabled === true,
+  'game.wordle': () => configs.getGamesConfig()?.enabled === true && configs.getWordleConfig()?.enabled === true,
+
+  'tp.home': (c) => c?.homes?.enabled === true,
+  'tp.tpa': (c) => c?.tpa?.enabled === true,
+  'tp.rtp': (c) => c?.rtp?.enabled === true,
+  'tp.warp': (c) => c?.warps?.enabled === true,
+  'tp.back': (c) => c?.back?.enabled === true,
+
+  'world.claim': () => configs.getLandClaimConfig()?.enabled === true,
+};
+
 /**
  * Evaluates whether a registered feature system is currently active based on server configuration toggles.
  *
@@ -8,85 +58,17 @@ import * as configs from '@core/config/configurations.js';
  * @returns True if the feature is enabled in system configurations, false otherwise.
  */
 export function isFeatureActive(featureId: string): boolean {
-  let mainConfig: ReturnType<typeof getConfig> | undefined;
+  const check = featureChecks[featureId];
+  if (!check) {
+    return true;
+  }
+
+  let mainConfig: MainConfig | undefined;
   try {
     mainConfig = getConfig();
   } catch {
     // Config might not be ready yet
   }
 
-  switch (featureId) {
-    case 'eco':
-      return mainConfig?.economy?.enabled === true;
-    case 'eco.shop':
-      return mainConfig?.economy?.enabled === true && mainConfig?.shop?.enabled === true;
-    case 'eco.ah':
-      return mainConfig?.economy?.enabled === true && mainConfig?.auctionHouse?.enabled === true;
-    case 'eco.bounty':
-      return mainConfig?.economy?.enabled === true && mainConfig?.bounties?.enabled === true;
-    case 'eco.trade':
-      return mainConfig?.economy?.enabled === true && mainConfig?.trading?.enabled === true;
-    case 'eco.bank':
-      return mainConfig?.economy?.enabled === true && mainConfig?.bank?.enabled === true;
-    case 'eco.playtime':
-      return mainConfig?.economy?.enabled === true && mainConfig?.playtimeRewards?.enabled === true;
-
-    case 'util.daily':
-      return mainConfig?.dailyRewards?.enabled === true;
-    case 'util.kit':
-      return mainConfig?.kits?.enabled === true;
-    case 'util.vote':
-      return mainConfig?.voting?.enabled === true;
-    case 'util.sidebar':
-      return configs.getSidebarConfig()?.enabled === true;
-
-    case 'soc':
-      return configs.getFriendConfig()?.enabled === true;
-    case 'soc.team':
-      return configs.getTeamConfig()?.enabled === true;
-    case 'soc.mail':
-      return mainConfig?.mail?.enabled === true;
-
-    case 'game':
-      return configs.getGamesConfig()?.enabled === true;
-    case 'game.tictactoe':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.ticTacToe?.enabled === true;
-    case 'game.rps':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.rps?.enabled === true;
-    case 'game.minesweeper':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.minesweeper?.enabled === true;
-    case 'game.coinflip':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.coinFlip?.enabled === true;
-    case 'game.2048':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.game2048?.enabled === true;
-    case 'game.connect4':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.connect4?.enabled === true;
-    case 'game.codebreaker':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.codebreaker?.enabled === true;
-    case 'game.scramble':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.scramble?.enabled === true;
-    case 'game.fastmath':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.fastMath?.enabled === true;
-    case 'game.numberguess':
-      return configs.getGamesConfig()?.enabled === true && configs.getGamesConfig()?.numberGuess?.enabled === true;
-    case 'game.wordle':
-      return configs.getGamesConfig()?.enabled === true && configs.getWordleConfig()?.enabled === true;
-
-    case 'tp.home':
-      return mainConfig?.homes?.enabled === true;
-    case 'tp.tpa':
-      return mainConfig?.tpa?.enabled === true;
-    case 'tp.rtp':
-      return mainConfig?.rtp?.enabled === true;
-    case 'tp.warp':
-      return mainConfig?.warps?.enabled === true;
-    case 'tp.back':
-      return mainConfig?.back?.enabled === true;
-
-    case 'world.claim':
-      return configs.getLandClaimConfig()?.enabled === true;
-
-    default:
-      return true;
-  }
+  return check(mainConfig);
 }

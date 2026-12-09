@@ -137,6 +137,25 @@ export function getCooldown(playerId: string, identifier: string): number {
 }
 
 /**
+ * Clears all cooldowns for a player whose identifier starts with a given prefix, optionally filtered by persistence.
+ *
+ * @param playerId Unique player identifier.
+ * @param identifierPrefix Prefix to match against the cooldown identifier.
+ * @param persistentFilter Optional filter to clear only persistent or only transient cooldowns.
+ */
+export function clearCooldownsByPrefix(playerId: string, identifierPrefix: string, persistentFilter?: boolean): void {
+  const fullPrefix = `${playerId}:${identifierPrefix}`;
+  for (const [key, entry] of cooldowns.entries()) {
+    if (key.startsWith(fullPrefix) && (!isDefined(persistentFilter) || entry.persistent === persistentFilter)) {
+      cooldowns.delete(key);
+      if (entry.persistent) {
+        needsSave = true;
+      }
+    }
+  }
+}
+
+/**
  * Clears one or all cooldowns for a player, optionally filtered by persistence.
  *
  * @param playerId Unique player identifier.
@@ -156,15 +175,7 @@ export function clearCooldown(playerId: string, identifier?: string, persistentF
     return;
   }
 
-  const prefix = `${playerId}:`;
-  for (const [key, entry] of cooldowns.entries()) {
-    if (key.startsWith(prefix) && (!isDefined(persistentFilter) || entry.persistent === persistentFilter)) {
-      cooldowns.delete(key);
-      if (entry.persistent) {
-        needsSave = true;
-      }
-    }
-  }
+  clearCooldownsByPrefix(playerId, '', persistentFilter);
 }
 
 /** Clears all cached cooldown records for isolated test execution. */

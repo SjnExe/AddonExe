@@ -367,6 +367,9 @@ async function _showExportResultPanel(player: mc.Player, jsonString: string): Pr
     .textField('json', 'JSON', '', jsonString)
     .submitButton('Done');
   await modal.show(player);
+  if (!player.isValid) {
+    return;
+  }
   await showConfigTransferPanel(player);
 }
 

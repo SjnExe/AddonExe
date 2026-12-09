@@ -1,9 +1,8 @@
 import { CommandExecutor } from '@commands/commandManager.js';
 import * as configManager from '@core/config/configManager.js';
 import * as configurations from '@core/config/configurations.js';
-import { getAllPlayersFromCache } from '@core/data/playerCache.js';
 import * as playerDataManager from '@core/data/playerDataManager.js';
-import * as rankManager from '@core/permissions/rankManager.js';
+import * as rankRegistry from '@core/permissions/rankRegistry.js';
 import { RankDefinition } from '@features/ranks/config.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
@@ -58,9 +57,15 @@ const rankIdAliases: Record<string, string> = {
 
 const protectedSystemRankIds = new Set(['owner', 'admin', 'member']);
 
+/**
+ * Resolves a rank ID or alias to its canonical rank identifier.
+ *
+ * @param inputRankId Raw rank ID or alias string.
+ * @returns Canonical rank identifier.
+ */
 export function resolveRankIdAlias(inputRankId: string): string {
   const clean = inputRankId.trim().toLowerCase();
-  if (isDefined(rankManager.getRankById(clean))) {
+  if (isDefined(rankRegistry.getRankById(clean))) {
     return clean;
   }
   return rankIdAliases[clean] ?? clean;
@@ -99,12 +104,17 @@ export function invalidatePlayerPermissionCache(playerId: string): void {
   playerMapCache.delete(playerId);
 }
 
+/**
+ * Invalidates cached permission maps for a rank and any cached players holding that rank.
+ *
+ * @param rankId Rank identifier to invalidate.
+ */
 export function invalidateRankCache(rankId: string): void {
   rankCache.delete(rankId);
-  for (const player of getAllPlayersFromCache()) {
-    const pData = playerDataManager.getPlayer(player.id);
+  for (const playerId of playerMapCache.keys()) {
+    const pData = playerDataManager.getPlayer(playerId);
     if (pData && pData.ranks.includes(rankId)) {
-      playerMapCache.delete(player.id);
+      playerMapCache.delete(playerId);
     }
   }
 }
@@ -120,7 +130,7 @@ function getRankMap(rankId: string): Record<string, boolean> {
     return existing;
   }
 
-  const rank = rankManager.getRankById(rankId);
+  const rank = rankRegistry.getRankById(rankId);
   if (!isDefined(rank)) {
     return Object.create(null) as Record<string, boolean>;
   }
@@ -146,7 +156,7 @@ export function getPlayerRanks(player: mc.Player): RankDefinition[] {
   }
 
   const ranks = rankIds.reduce<RankDefinition[]>((acc, id) => {
-    const rank = rankManager.getRankById(id);
+    const rank = rankRegistry.getRankById(id);
     if (isDefined(rank)) {
       acc.push(rank);
     }
@@ -154,7 +164,7 @@ export function getPlayerRanks(player: mc.Player): RankDefinition[] {
   }, []);
 
   const seenRankIds = new Set<string>(ranks.map((r) => r.id));
-  const allRanks = rankManager.getAllRanks();
+  const allRanks = rankRegistry.getAllRanks();
   for (const rank of allRanks) {
     if (!seenRankIds.has(rank.id) && evaluateRankConditions(player, rank, ranks.length)) {
       ranks.push(rank);
@@ -163,13 +173,24 @@ export function getPlayerRanks(player: mc.Player): RankDefinition[] {
   }
 
   if (ranks.length === 0) {
-    const defaultRank = rankManager.getRankById(configManager.getConfig().playerDefaults.rankId);
+    const defaultRank = rankRegistry.getRankById(configManager.getConfig().playerDefaults.rankId);
     if (isDefined(defaultRank)) {
       ranks.push(defaultRank);
     }
   }
 
   return ranks.toSorted((a, b) => a.priority - b.priority);
+}
+
+function safeHasTag(player: mc.Player, tag: string): boolean {
+  if (player.isValid === false || typeof player.hasTag !== 'function') {
+    return false;
+  }
+  try {
+    return player.hasTag(tag);
+  } catch {
+    return false;
+  }
 }
 
 function evaluateRankConditions(player: mc.Player, rank: RankDefinition, assignedRankCount: number): boolean {
@@ -179,7 +200,7 @@ function evaluateRankConditions(player: mc.Player, rank: RankDefinition, assigne
 
   for (const condition of rank.conditions) {
     if (condition.type === 'hasTag') {
-      if (!player.hasTag(condition.value as string)) {
+      if (!safeHasTag(player, condition.value as string)) {
         return false;
       }
     } else if (condition.type === 'default') {
@@ -204,7 +225,7 @@ export function calculatePlayerMap(player: mc.Player): PlayerPermissionCacheEntr
   if (isDefined(cached) && currentTick - cached.tick < 20) {
     let tagsStillMatch = true;
     for (const check of cached.tagSnapshot) {
-      if (player.hasTag(check.tag) !== check.hadTag) {
+      if (safeHasTag(player, check.tag) !== check.hadTag) {
         tagsStillMatch = false;
         break;
       }
@@ -238,18 +259,22 @@ export function calculatePlayerMap(player: mc.Player): PlayerPermissionCacheEntr
 
   const tagSnapshot: Array<{ tag: string; hadTag: boolean }> = [];
   const seenSnapshotTags = new Set<string>();
-  for (const rank of rankManager.getAllRanks()) {
+  const hasOwnerTag = safeHasTag(player, 'owner');
+  seenSnapshotTags.add('owner');
+  tagSnapshot.push({ tag: 'owner', hadTag: hasOwnerTag });
+
+  for (const rank of rankRegistry.getAllRanks()) {
     for (const condition of rank.conditions) {
       if (condition.type === 'hasTag') {
         const tag = condition.value as string;
         if (!seenSnapshotTags.has(tag)) {
           seenSnapshotTags.add(tag);
-          tagSnapshot.push({ tag, hadTag: player.hasTag(tag) });
+          tagSnapshot.push({ tag, hadTag: safeHasTag(player, tag) });
         }
       }
     }
   }
-  const hasOwnerAccess = ranks.some((r) => r.id === 'owner' || r.allow?.includes('*'));
+  const hasOwnerAccess = hasOwnerTag || ranks.some((r) => r.id === 'owner' || r.allow?.includes('*'));
   const hasAdminAccess = !hasOwnerAccess && ranks.some((r) => r.id === 'admin');
   const resolvedCache = new Map<string, boolean>();
   const entry: PlayerPermissionCacheEntry = {
@@ -391,11 +416,17 @@ export function canGrantPermissions(editor: mc.Player, nodes: string[]): boolean
   return true;
 }
 
+/**
+ * Checks whether a command executor holds server owner access.
+ *
+ * @param executor Player or console executor to evaluate.
+ * @returns True if the executor has owner privileges.
+ */
 export function isOwner(executor: mc.Player | CommandExecutor): boolean {
   if (!(executor instanceof mc.Player)) {
     return true;
   }
-  if (typeof executor.hasTag === 'function' && executor.hasTag('owner')) {
+  if (safeHasTag(executor, 'owner')) {
     return true;
   }
   const ranks = getPlayerRanks(executor);
@@ -459,6 +490,13 @@ export function isRestrictedPermissionGroup(groupName: string): boolean {
   return groupNodes.some((n) => isRestrictedOwnerNode(n) || isRestrictedAdminNode(n));
 }
 
+/**
+ * Evaluates whether an editor is allowed to modify the specified rank definition.
+ *
+ * @param editor Player or console executor requesting the edit.
+ * @param targetRankId Rank identifier being edited.
+ * @returns Authorization result with optional denial reason.
+ */
 export function canEditRankDefinition(
   editor: mc.Player | CommandExecutor,
   targetRankId: string,
@@ -473,8 +511,8 @@ export function canEditRankDefinition(
   if (cleanId === 'owner' || cleanId === 'admin') {
     return { allowed: false, reason: '§cOnly the Server Owner can edit the Owner or Admin rank.' };
   }
-  const targetRank = rankManager.getRankById(targetRankId);
-  const adminRank = rankManager.getRankById('admin');
+  const targetRank = rankRegistry.getRankById(targetRankId);
+  const adminRank = rankRegistry.getRankById('admin');
   const minAllowedPriority = (adminRank?.priority ?? 10) + 1;
   if (isDefined(targetRank) && targetRank.priority < minAllowedPriority) {
     return { allowed: false, reason: '§cAdmins cannot edit ranks with Admin or higher priority.' };
@@ -482,62 +520,32 @@ export function canEditRankDefinition(
   return { allowed: true };
 }
 
+/**
+ * Evaluates whether an editor is allowed to delete the specified rank definition.
+ *
+ * @param editor Player or console executor requesting deletion.
+ * @param targetRankId Rank identifier being deleted.
+ * @returns Authorization result with optional denial reason.
+ */
 export function canDeleteRankDefinition(
   editor: mc.Player | CommandExecutor,
   targetRankId: string,
 ): { allowed: boolean; reason?: string } {
-  const targetRank = rankManager.getRankById(targetRankId);
+  const targetRank = rankRegistry.getRankById(targetRankId);
   if (isProtectedSystemRank(targetRankId) || targetRank?.locked === true) {
     return { allowed: false, reason: '§cCannot delete a locked core system rank.' };
   }
   return canEditRankDefinition(editor, targetRankId);
 }
 
-export function canAssignRankToPlayer(
-  editor: mc.Player | CommandExecutor,
-  targetPlayerId: string,
-  rankId: string,
-): { allowed: boolean; reason?: string } {
-  const cleanRankId = rankId.trim().toLowerCase();
-
-  if (cleanRankId === 'owner') {
-    if (editor instanceof mc.Player) {
-      return {
-        allowed: false,
-        reason: '§cThe Owner rank can only be granted via /function owner (or server console).',
-      };
-    }
-    return { allowed: true };
-  }
-
-  if (cleanRankId === 'admin' && !isOwner(editor)) {
-    return { allowed: false, reason: '§cOnly the Server Owner can grant or revoke the Admin rank.' };
-  }
-
-  if (!isAdmin(editor)) {
-    return { allowed: false, reason: '§cYou do not have permission to manage player ranks.' };
-  }
-
-  if (editor instanceof mc.Player && !isOwner(editor)) {
-    if (editor.id !== targetPlayerId && !rankManager.canTarget(editor, targetPlayerId)) {
-      return {
-        allowed: false,
-        reason: '§cYou cannot modify the ranks of a player with the same or higher rank than you.',
-      };
-    }
-    const editorRank = rankManager.getPlayerRank(editor);
-    const targetRankDef = rankManager.getRankById(cleanRankId);
-    if (isDefined(targetRankDef) && targetRankDef.priority <= editorRank.priority) {
-      return {
-        allowed: false,
-        reason: '§cYou cannot grant or revoke a rank with equal or higher priority than your own.',
-      };
-    }
-  }
-
-  return { allowed: true };
-}
-
+/**
+ * Validates rank definition edits made by an editor against privilege and priority constraints.
+ *
+ * @param editor Player submitting the rank edits.
+ * @param draft Proposed rank definition fields.
+ * @param existingRankId Optional existing rank ID when editing an existing rank.
+ * @returns Validation result with optional error message.
+ */
 export function validateRankDefinitionEdits(
   editor: mc.Player,
   draft: { id: string; priority: number; groups: string[]; allow: string[]; deny: string[] },
@@ -559,7 +567,7 @@ export function validateRankDefinitionEdits(
   }
 
   if (!isOwner(editor)) {
-    const adminRank = rankManager.getRankById('admin');
+    const adminRank = rankRegistry.getRankById('admin');
     const minPriority = (adminRank?.priority ?? 10) + 1;
     if (draft.priority < minPriority) {
       return { valid: false, error: `§cAdmins must set rank priority to ${minPriority} or higher (below Admin).` };
@@ -574,11 +582,20 @@ export function validateRankDefinitionEdits(
       }
     }
 
-    for (const node of [...draft.allow, ...draft.deny]) {
+    for (const node of draft.allow) {
       if (isRestrictedOwnerNode(node) || isRestrictedAdminNode(node) || !hasPermission(editor, node)) {
         return {
           valid: false,
           error: `§cSecurity Error: Only the Server Owner can assign restricted permission node '${node}'.`,
+        };
+      }
+    }
+
+    for (const node of draft.deny) {
+      if (isRestrictedOwnerNode(node) || isRestrictedAdminNode(node)) {
+        return {
+          valid: false,
+          error: `§cSecurity Error: Only the Server Owner can deny restricted permission node '${node}'.`,
         };
       }
     }

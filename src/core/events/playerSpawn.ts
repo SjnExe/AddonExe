@@ -64,18 +64,32 @@ export function handlePlayerJoin(player: mc.Player) {
   }
 
   // Sync vanish state from tag
-  if (player.hasTag(vanishedTag)) {
+  let hasVanishTag = false;
+  let vanishTagKnown = false;
+  try {
+    if (player.isValid) {
+      hasVanishTag = player.hasTag(vanishedTag);
+      vanishTagKnown = true;
+    }
+  } catch {
+    // Player invalidated concurrently
+  }
+  if (hasVanishTag) {
     updatePlayerData(player.id, (d) => {
       d.isVanished = true;
     });
     // Re-apply invisibility effect if player died or effect expired
-    player.addEffect(MinecraftEffectTypes.Invisibility, 2_000_000, { amplifier: 1, showParticles: false });
-  } else {
-    if (pData.isVanished) {
-      updatePlayerData(player.id, (d) => {
-        d.isVanished = false;
-      });
+    if (player.isValid) {
+      try {
+        player.addEffect(MinecraftEffectTypes.Invisibility, 2_000_000, { amplifier: 1, showParticles: false });
+      } catch {
+        // Player invalidated concurrently
+      }
     }
+  } else if (vanishTagKnown && pData.isVanished) {
+    updatePlayerData(player.id, (d) => {
+      d.isVanished = false;
+    });
   }
 
   debugLog(`[Add-on] Player ${pData.name} joined with rank ${pData.rankId}.`);
@@ -317,7 +331,7 @@ export function handlePlayerJoin(player: mc.Player) {
   if (
     playerName &&
     playerName !== diagnosticBotName &&
-    !player.hasTag(vanishedTag) &&
+    !hasVanishTag &&
     isNonEmptyString(joinLeaveConfig?.joinMessage)
   ) {
     const msg = formatString(joinLeaveConfig.joinMessage, { playerName });
@@ -406,7 +420,7 @@ export function handlePlayerJoin(player: mc.Player) {
     pData.rulesAcceptedVersion !== rulesVersion
   ) {
     mc.system.runTimeout(() => {
-      if (player.isValid !== false) {
+      if (player.isValid === true) {
         void showMandatoryRulesModal(player);
       }
     }, 20);

@@ -27,6 +27,7 @@ import * as mc from '@minecraft/server';
 import { MinecraftEntityTypes } from '@minecraft/vanilla-data';
 
 const cleanupActions: (() => void)[] = [];
+let initialized = false;
 
 /**
  * Registers an event listener safely and stores the cleanup action.
@@ -69,6 +70,10 @@ export function registerEvent<T, O = undefined>(
 
 /** Initializes and registers all core Bedrock event listeners and lifecycle handlers. */
 export function initializeEventManager() {
+  if (initialized) {
+    return;
+  }
+  initialized = true;
   // Protection Hooks
   registerEvent(mc.world.beforeEvents.playerBreakBlock, handleBeforePlayerBreakBlock, 'beforePlayerBreakBlock');
   registerEvent(mc.world.beforeEvents.playerPlaceBlock, handleBeforePlayerPlaceBlock, 'beforePlayerPlaceBlock');
@@ -139,9 +144,11 @@ export function handleWatchdogTerminate(event: mc.WatchdogTerminateBeforeEvent):
   }
 }
 
+/** Unsubscribes all registered event listeners and resets initialization state. */
 export function cleanupEventManager() {
   for (const cleanup of cleanupActions) {
     cleanup();
   }
   cleanupActions.length = 0;
+  initialized = false;
 }

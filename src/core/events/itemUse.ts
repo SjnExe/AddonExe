@@ -5,13 +5,18 @@ export const eventName = 'itemUse';
 
 async function handleItemUse(event: mc.ItemUseAfterEvent) {
   const { source: player, itemStack } = event;
-  if (itemStack.typeId === 'exe:panel') {
+  if (!player?.isValid || itemStack?.typeId !== 'exe:panel') {
+    return;
+  }
+  try {
     playerDataManager.getOrCreatePlayer(player);
     const { showMainPanel } = await import('@core/ui/panels/mainPanel.js');
     if (!player.isValid) {
       return;
     }
     void showMainPanel(player);
+  } catch {
+    // Player invalidated concurrently
   }
 }
 

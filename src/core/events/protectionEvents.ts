@@ -327,14 +327,15 @@ export function handleBeforeExplosion(event: mc.ExplosionBeforeEvent): void {
     if (!isDefined(block)) {
       continue;
     }
-    const blockFlags = getProtectionFlags(block.location, dimId);
     if (
-      !isDefined(getGraveAt(dimId, block.location)) &&
-      !isDefined(getContainerLockAt(dimId, block.location)) &&
-      !isDefined(getChestShopAt(dimId, block.location)) &&
-      !blockFlags.preventExplosions &&
-      (!blockFlags.preventMobGriefing || !isMobSource)
+      isDefined(getGraveAt(dimId, block.location)) ||
+      isDefined(getContainerLockAt(dimId, block.location)) ||
+      isDefined(getChestShopAt(dimId, block.location))
     ) {
+      continue;
+    }
+    const blockFlags = getProtectionFlags(block.location, dimId);
+    if (!blockFlags.preventExplosions && (!blockFlags.preventMobGriefing || !isMobSource)) {
       const cx = Math.floor(block.location.x / 16);
       const cz = Math.floor(block.location.z / 16);
       const chunkKey = `${cx},${cz}`;
@@ -547,29 +548,29 @@ export function handlePlayerInteractWithBlock(event: mc.PlayerInteractWithBlockB
       return;
     }
 
-    const playerFlags = getProtectionFlags(
-      {
-        x: Math.floor(player.location.x),
-        y: Math.floor(player.location.y),
-        z: Math.floor(player.location.z),
-      },
-      player.dimension.id,
-    );
-    const targetLocation = getAdjacentBlockLocation(block.location, blockFace);
-    const targetFlags = getProtectionFlags(targetLocation, player.dimension.id);
-
     const globalPvPOnly = Boolean(worldConfig.globalFlags?.preventPvP);
-    if (
-      (blockFlags.preventPvP && !globalPvPOnly) ||
-      blockFlags.preventBlockPlacing ||
-      blockFlags.preventBlockInteraction ||
-      (playerFlags.preventPvP && !globalPvPOnly) ||
-      playerFlags.preventBlockPlacing ||
-      playerFlags.preventBlockInteraction ||
-      (targetFlags.preventPvP && !globalPvPOnly) ||
-      targetFlags.preventBlockPlacing ||
-      targetFlags.preventBlockInteraction
-    ) {
+    const hasRestrictedFlags = (flags: ReturnType<typeof getProtectionFlags>) =>
+      (flags.preventPvP && !globalPvPOnly) || flags.preventBlockPlacing || flags.preventBlockInteraction;
+
+    let fireBlocked = hasRestrictedFlags(blockFlags);
+    if (!fireBlocked) {
+      const playerFlags = getProtectionFlags(
+        {
+          x: Math.floor(player.location.x),
+          y: Math.floor(player.location.y),
+          z: Math.floor(player.location.z),
+        },
+        player.dimension.id,
+      );
+      fireBlocked = hasRestrictedFlags(playerFlags);
+    }
+    if (!fireBlocked) {
+      const targetLocation = getAdjacentBlockLocation(block.location, blockFace);
+      const targetFlags = getProtectionFlags(targetLocation, player.dimension.id);
+      fireBlocked = hasRestrictedFlags(targetFlags);
+    }
+
+    if (fireBlocked) {
       if (!canBypass(player)) {
         event.cancel = true;
         notifyActionBar(player, '§cYou cannot use fire starters here.');
@@ -683,17 +684,19 @@ export function handlePlayerInteractWithEntity(event: mc.PlayerInteractWithEntit
  */
 export function handleBeforeItemPickup(event: mc.EntityItemPickupBeforeEvent): void {
   const entity = event.entity;
-  if (entity.typeId !== MinecraftEntityTypes.Player) {
+  if (!isDefined(entity) || !entity.isValid || entity.typeId !== MinecraftEntityTypes.Player) {
     return;
   }
   const player = entity as mc.Player;
 
-  const flags = getProtectionFlags(player.location, player.dimension.id);
-  if (flags.preventItemPickup) {
-    if (!canBypass(player)) {
+  try {
+    const flags = getProtectionFlags(player.location, player.dimension.id);
+    if (flags.preventItemPickup && !canBypass(player)) {
       event.cancel = true;
       notifyActionBar(player, '§cYou cannot pick up items here.');
     }
+  } catch {
+    // Player invalidated concurrently
   }
 }
 

@@ -58,7 +58,8 @@ function handlePlayerDimensionChange(event: mc.PlayerDimensionChangeAfterEvent) 
     player.sendMessage(getLockMessage(dimensionId, source));
   } catch (error: unknown) {
     const stack = error instanceof Error ? error.stack : String(error);
-    errorLog(`[DimensionLock] Failed to teleport player ${player.name} from locked dimension: ${stack}`);
+    const playerName = player.isValid ? player.name : 'Unknown';
+    errorLog(`[DimensionLock] Failed to teleport player ${playerName} from locked dimension: ${stack}`);
   }
 }
 

@@ -33,7 +33,11 @@ export interface MenuItem {
 
 const menuRegistry: MenuItem[] = [];
 
-/** Registers a dynamic menu item into the UI menu registry. */
+/**
+ * Registers a dynamic menu item into the UI menu registry.
+ *
+ * @param item Menu item definition to register or update.
+ */
 export function registerMenuItem(item: MenuItem): void {
   const existingIndex = menuRegistry.findIndex((i) => i.id === item.id && i.hub === item.hub);
   if (existingIndex >= 0) {
@@ -41,7 +45,10 @@ export function registerMenuItem(item: MenuItem): void {
   } else {
     menuRegistry.push(item);
   }
+  sortedHubItemsCache.clear();
 }
+
+const sortedHubItemsCache = new Map<MenuHubId, MenuItem[]>();
 
 /**
  * Retrieves all registered menu items for a specific hub that are available to the player.
@@ -51,20 +58,21 @@ export function registerMenuItem(item: MenuItem): void {
  * @returns Sorted list of accessible menu items for the hub.
  */
 export function getMenuItemsForHub(hub: MenuHubId, player: mc.Player): MenuItem[] {
-  return menuRegistry
-    .filter((item) => {
-      if (item.hub !== hub) {
-        return false;
-      }
-      if (isDefined(item.canAccess) && !item.canAccess(player)) {
-        return false;
-      }
-      if (isDefined(item.permissionNode) && !hasPermission(player, item.permissionNode)) {
-        return false;
-      }
-      return true;
-    })
-    .sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+  let hubItems = sortedHubItemsCache.get(hub);
+  if (!hubItems) {
+    hubItems = menuRegistry.filter((item) => item.hub === hub).toSorted((a, b) => (a.order ?? 100) - (b.order ?? 100));
+    sortedHubItemsCache.set(hub, hubItems);
+  }
+
+  return hubItems.filter((item) => {
+    if (isDefined(item.canAccess) && !item.canAccess(player)) {
+      return false;
+    }
+    if (isDefined(item.permissionNode) && !hasPermission(player, item.permissionNode)) {
+      return false;
+    }
+    return true;
+  });
 }
 
 /** Checks if a menu item is enabled based on its feature state. */

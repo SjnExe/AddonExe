@@ -1,3 +1,4 @@
+import { stripColorCodes } from '@core/utils/formatting.js';
 import * as mc from '@minecraft/server';
 
 const displayNameCache = new Map<string, string>();
@@ -162,7 +163,7 @@ export function isFormattedDisplayName(name: string | undefined): boolean {
   if (!name || name.trim().length === 0) {
     return false;
   }
-  const clean = name.replace(/§[0-9a-fk-or]/gi, '').trim();
+  const clean = stripColorCodes(name).trim();
   if (clean.includes(':') || clean.includes('_')) {
     return false;
   }

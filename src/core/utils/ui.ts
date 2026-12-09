@@ -202,7 +202,11 @@ export async function uiWait(
       if (isPlayerInvalid(player)) {
         break;
       }
-      player.sendMessage('§eOpening UI... please close chat or inventory to view.§r');
+      try {
+        player.sendMessage('§eOpening UI... please close chat or inventory to view.§r');
+      } catch {
+        break;
+      }
     }
   }
 
@@ -233,9 +237,17 @@ export function getCountdownColor(secondsRemaining: number): string {
   return '§a'; // Green
 }
 
-/** Plays the click sound for UI interactions. This is a standard feedback sound for the addon. */
+/**
+ * Plays the standard UI click feedback sound for a valid player.
+ *
+ * @param player Target player instance.
+ */
 export function playClickSound(player: mc.Player): void {
   if (!isPlayerInvalid(player)) {
-    player.playSound('random.click', { pitch: 1, volume: 1 });
+    try {
+      player.playSound('random.click', { pitch: 1, volume: 1 });
+    } catch {
+      // Player invalidated concurrently
+    }
   }
 }

@@ -39,8 +39,12 @@ export function handleScriptEventReceive(event: mc.ScriptEventCommandMessageAfte
       updateConfig('chat', chatConfig);
 
       const feedbackMessage = `§aChat-to-console has been ${newValue ? '§aenabled' : '§cdisabled'}§a.`;
-      if (sourceEntity instanceof mc.Player) {
-        sourceEntity.sendMessage(feedbackMessage);
+      if (sourceEntity instanceof mc.Player && sourceEntity.isValid) {
+        try {
+          sourceEntity.sendMessage(feedbackMessage);
+        } catch {
+          // Player invalidated concurrently
+        }
       }
       infoLog(`[AddonExe] ${feedbackMessage}`);
       break;

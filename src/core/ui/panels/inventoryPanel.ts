@@ -15,6 +15,20 @@ import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 
 type OfflineSlotMode = 'inventory' | 'enderchest' | 'equipment';
 
+function safeGetComponent<T extends mc.EntityComponent>(
+  entity: mc.Entity,
+  componentId: mc.EntityComponentTypes | string,
+): T | undefined {
+  if (!entity.isValid) {
+    return undefined;
+  }
+  try {
+    return entity.getComponent(componentId) as T | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function addCloneItemButton(
   form: ActionFormBuilder,
   staff: mc.Player,
@@ -26,8 +40,7 @@ function addCloneItemButton(
     if (!staff.isValid) {
       return;
     }
-    const myInv = (staff.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined)
-      ?.container;
+    const myInv = safeGetComponent<mc.EntityInventoryComponent>(staff, EntityComponentTypes.Inventory)?.container;
     if (isDefined(myInv)) {
       const leftover = myInv.addItem(currentItem.clone());
       if (isDefined(leftover)) {
@@ -142,20 +155,24 @@ async function showSlotActionPanel(
   let currentItem: mc.ItemStack | undefined;
   let setSlotItem: (newItem?: mc.ItemStack) => void = () => {};
   let readSlotItem: () => mc.ItemStack | undefined = () => undefined;
+  let liveContainer: mc.Container | undefined;
+  let liveSlotIndex: number | undefined;
 
   if (mode === 'equipment') {
-    const equipComp = targetPlayer.getComponent(EntityComponentTypes.Equippable) as
-      mc.EntityEquippableComponent | undefined;
+    const equipComp = safeGetComponent<mc.EntityEquippableComponent>(targetPlayer, EntityComponentTypes.Equippable);
     const eqSlot = slotKey as mc.EquipmentSlot;
     currentItem = equipComp?.getEquipment(eqSlot);
     setSlotItem = (newItem) => equipComp?.setEquipment(eqSlot, newItem);
     readSlotItem = () => equipComp?.getEquipment(eqSlot);
   } else {
     const compId = mode === 'enderchest' ? EntityComponentTypes.EnderInventory : EntityComponentTypes.Inventory;
-    const container = (
-      targetPlayer.getComponent(compId) as mc.EntityInventoryComponent | mc.EntityEnderInventoryComponent | undefined
+    const container = safeGetComponent<mc.EntityInventoryComponent | mc.EntityEnderInventoryComponent>(
+      targetPlayer,
+      compId,
     )?.container;
     const idx = slotKey as number;
+    liveContainer = container;
+    liveSlotIndex = idx;
     currentItem = container?.getItem(idx);
     setSlotItem = (newItem) => container?.setItem(idx, newItem);
     readSlotItem = () => container?.getItem(idx);
@@ -196,8 +213,7 @@ async function showSlotActionPanel(
         await reopenParent();
         return;
       }
-      const myInv = (staff.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined)
-        ?.container;
+      const myInv = safeGetComponent<mc.EntityInventoryComponent>(staff, EntityComponentTypes.Inventory)?.container;
       if (!isDefined(myInv) || myInv.emptySlotsCount === 0) {
         staff.sendMessage('§cYou need at least 1 empty slot in your inventory to confiscate this item.');
         await reopenParent();
@@ -209,10 +225,20 @@ async function showSlotActionPanel(
         await reopenParent();
         return;
       }
-      const cloned = liveItem.clone();
-      setSlotItem(undefined);
-      myInv.addItem(cloned);
-      staff.sendMessage(`§aConfiscated ${displayName} x${cloned.amount} from ${targetName}.`);
+      const clonedAmount = liveItem.amount;
+      if (isDefined(liveContainer) && isDefined(liveSlotIndex) && typeof liveContainer.transferItem === 'function') {
+        const leftover = liveContainer.transferItem(liveSlotIndex, myInv);
+        if (isDefined(leftover)) {
+          staff.sendMessage(`§ePartially confiscated ${displayName} (inventory full).`);
+        } else {
+          staff.sendMessage(`§aConfiscated ${displayName} x${clonedAmount} from ${targetName}.`);
+        }
+      } else {
+        const cloned = liveItem.clone();
+        setSlotItem(undefined);
+        myInv.addItem(cloned);
+        staff.sendMessage(`§aConfiscated ${displayName} x${cloned.amount} from ${targetName}.`);
+      }
       await reopenParent();
     });
 
@@ -356,8 +382,10 @@ async function showOfflineSlotActionPanel(
 
   if (canEdit) {
     form.button('§6Confiscate (Move to My Inventory)', 'textures/ui/icon_recipe_equipment', async () => {
-      const myInv = (staff.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined)
-        ?.container;
+      if (!staff.isValid) {
+        return;
+      }
+      const myInv = safeGetComponent<mc.EntityInventoryComponent>(staff, EntityComponentTypes.Inventory)?.container;
       if (!isDefined(myInv) || myInv.emptySlotsCount === 0) {
         staff.sendMessage('§cYou need at least 1 empty slot in your inventory to confiscate this item.');
         await reopenParent();
@@ -401,6 +429,9 @@ async function showOfflineSlotActionPanel(
           )
           .submitButton('Save Quantity');
         const res = await modal.show(staff);
+        if (!staff.isValid) {
+          return;
+        }
         if (res) {
           const liveCheck = getPlayerFromCache(targetPlayerId);
           if (isDefined(liveCheck) && liveCheck.isValid) {
@@ -508,6 +539,9 @@ async function showAddItemModal(
     .submitButton('Add Item');
 
   const res = await modal.show(staff);
+  if (!staff.isValid) {
+    return;
+  }
   if (!res) {
     if (mode === 'enderchest') {
       await showEnderChestPanel(staff, targetPlayerId);
@@ -551,8 +585,9 @@ async function showAddItemModal(
   const targetPlayer = getPlayerFromCache(targetPlayerId);
   if (isDefined(targetPlayer) && targetPlayer.isValid) {
     const compId = mode === 'enderchest' ? EntityComponentTypes.EnderInventory : EntityComponentTypes.Inventory;
-    const container = (
-      targetPlayer.getComponent(compId) as mc.EntityInventoryComponent | mc.EntityEnderInventoryComponent | undefined
+    const container = safeGetComponent<mc.EntityInventoryComponent | mc.EntityEnderInventoryComponent>(
+      targetPlayer,
+      compId,
     )?.container;
     if (!isDefined(container)) {
       staff.sendMessage(`§cCould not access ${targetName}'s container.`);
@@ -714,16 +749,17 @@ export async function showInventoryPanel(player: mc.Player, targetPlayerId: stri
     return;
   }
 
-  const inventoryComponent = targetPlayer.getComponent(EntityComponentTypes.Inventory) as
-    mc.EntityInventoryComponent | undefined;
+  const inventoryComponent = safeGetComponent<mc.EntityInventoryComponent>(
+    targetPlayer,
+    EntityComponentTypes.Inventory,
+  );
   if (!inventoryComponent || !inventoryComponent.container) {
     player.sendMessage(`§cCannot access inventory component for ${targetName}.`);
     return showPanel(player, 'playerActionsPanel', { targetPlayerId });
   }
 
   const container = inventoryComponent.container;
-  const equipComp = targetPlayer.getComponent(EntityComponentTypes.Equippable) as
-    mc.EntityEquippableComponent | undefined;
+  const equipComp = safeGetComponent<mc.EntityEquippableComponent>(targetPlayer, EntityComponentTypes.Equippable);
   const form = new ActionFormBuilder()
     .title(`${targetName}'s Inventory`)
     .body('§7Select any equipped gear or inventory slot to inspect, clone, confiscate, or edit:');
@@ -874,8 +910,10 @@ export async function showEnderChestPanel(player: mc.Player, targetPlayerId: str
     return;
   }
 
-  const enderComponent = targetPlayer.getComponent(EntityComponentTypes.EnderInventory) as
-    mc.EntityEnderInventoryComponent | undefined;
+  const enderComponent = safeGetComponent<mc.EntityEnderInventoryComponent>(
+    targetPlayer,
+    EntityComponentTypes.EnderInventory,
+  );
   if (!enderComponent || !enderComponent.container) {
     player.sendMessage(`§cCannot access Ender Chest component for ${targetName}.`);
     return showPanel(player, 'playerActionsPanel', { targetPlayerId });

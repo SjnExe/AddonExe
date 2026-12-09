@@ -43,6 +43,7 @@ export default function createConfigManager<T>(
     const savedConfig = configStorage.load<Record<string, unknown>>();
 
     if (isDefined(savedConfig)) {
+      const beforeMigrationJson = JSON.stringify(savedConfig);
       if (name === 'Main') {
         if (isDefined(savedConfig.spawnLocation) && typeof savedConfig.spawnLocation === 'object') {
           if (!isDefined(savedConfig.spawn)) {
@@ -80,7 +81,9 @@ export default function createConfigManager<T>(
       }
 
       currentConfig = deepMerge(freshDefaults, savedConfig) as T;
-      saveConfig();
+      if (JSON.stringify(currentConfig) !== beforeMigrationJson) {
+        saveConfig();
+      }
       return false;
     }
 

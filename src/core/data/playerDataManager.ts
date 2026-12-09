@@ -215,24 +215,45 @@ export function cleanupPlayerDataManager() {
   sessionStartTimes.clear();
   playerNameIdMap.clear();
   playerIdNameMap.clear();
+  pendingPayments.clear();
   isNameIdMapDirty = false;
   debugLog('[PlayerDataManager] All in-memory caches have been cleared.');
 }
 
-/** Helper to save a map across multiple dynamic properties (shards). */
+/** Helper to save a map across multiple dynamic properties (shards) respecting Bedrock's 32KB property limit. */
 function saveShardedMap(map: Map<string, string>, prefix: string) {
-  const entries = [...map.entries()];
-  const totalShards = Math.ceil(entries.length / mapShardSize);
+  const maxShardBytes = 28_000;
   const world = mc.world;
+  let shardIndex = 0;
+  let currentChunk: [string, string][] = [];
+  let estimatedBytes = 2; // '[]'
 
-  for (let i = 0; i < totalShards; i++) {
-    const start = i * mapShardSize;
-    const chunk = entries.slice(start, start + mapShardSize);
-    world.setDynamicProperty(`${prefix}${i}`, JSON.stringify(chunk));
+  const flushChunk = () => {
+    if (currentChunk.length === 0) {
+      return;
+    }
+    world.setDynamicProperty(`${prefix}${shardIndex}`, JSON.stringify(currentChunk));
+    shardIndex++;
+    currentChunk = [];
+    estimatedBytes = 2;
+  };
+
+  for (const entry of map.entries()) {
+    // Conservative worst-case UTF-8 byte estimate (3 bytes per UTF-16 code unit + JSON overhead)
+    const entryBytes = (entry[0].length + entry[1].length) * 3 + 12;
+    if (
+      currentChunk.length > 0 &&
+      (currentChunk.length >= mapShardSize || estimatedBytes + entryBytes > maxShardBytes)
+    ) {
+      flushChunk();
+    }
+    currentChunk.push(entry);
+    estimatedBytes += entryBytes;
   }
+  flushChunk();
 
   // Cleanup stale shards if the map shrank
-  let nextIndex = totalShards;
+  let nextIndex = shardIndex;
   while (world.getDynamicProperty(`${prefix}${nextIndex}`) !== undefined) {
     world.setDynamicProperty(`${prefix}${nextIndex}`, undefined);
     nextIndex++;
@@ -499,7 +520,9 @@ function _createNewPlayerData(player: mc.Player): PlayerData {
   };
   activePlayerData.set(player.id, newPlayerData);
   sessionStartTimes.set(player.id, Date.now());
-  savePlayerData(player.id);
+  if (!savePlayerData(player.id)) {
+    newPlayerData.needsSave = true;
+  }
   return newPlayerData;
 }
 
@@ -933,7 +956,7 @@ export function transfer(
   }
 
   const currentSourceBal = Number(sourceData.balance);
-  if (currentSourceBal < amount) {
+  if (Number.isNaN(currentSourceBal) || currentSourceBal < amount) {
     return { success: false, message: 'You do not have enough money for this transaction.' };
   }
 
@@ -955,7 +978,18 @@ export function transfer(
   const currentTargetBal = Number(targetData.balance);
   const safeTargetBal = Number.isNaN(currentTargetBal) ? 0 : currentTargetBal;
 
-  if (safeTargetBal + amount > max) {
+  const taxPolicy = economyConfig.transferTax;
+  const { tax, netAmount } = isDefined(taxPolicy)
+    ? calculateTaxWithPolicy(amount, taxPolicy)
+    : { tax: 0, netAmount: amount };
+  if (netAmount <= 0) {
+    if (!targetIsCached) {
+      activePlayerData.delete(targetPlayerId);
+    }
+    return { success: false, message: 'Transfer amount is too small after tax.' };
+  }
+
+  if (safeTargetBal + netAmount > max) {
     if (!targetIsCached) {
       activePlayerData.delete(targetPlayerId);
     }
@@ -967,16 +1001,6 @@ export function transfer(
 
   // 3. Execute Transaction (Atomic In-Memory with configurable Transfer Tax)
   try {
-    const taxPolicy = economyConfig.transferTax;
-    const { tax, netAmount } = isDefined(taxPolicy)
-      ? calculateTaxWithPolicy(amount, taxPolicy)
-      : { tax: 0, netAmount: amount };
-    if (netAmount <= 0) {
-      if (!targetIsCached) {
-        activePlayerData.delete(targetPlayerId);
-      }
-      return { success: false, message: 'Transfer amount is too small after tax.' };
-    }
     const newSourceBal = Number.parseFloat((currentSourceBal - amount).toFixed(2));
     const newTargetBal = Number.parseFloat((safeTargetBal + netAmount).toFixed(2));
 

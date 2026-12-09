@@ -79,7 +79,7 @@ function syncMasterInterval(): void {
  */
 export function setTrackedInterval(callback: () => void, tickInterval: number): number {
   const id = nextIntervalId++;
-  const safeInterval = Math.max(1, Math.floor(tickInterval));
+  const safeInterval = Number.isFinite(tickInterval) ? Math.max(1, Math.floor(tickInterval)) : 72_000;
   intervals.set(id, {
     callback,
     tickInterval: safeInterval,
@@ -97,6 +97,7 @@ export function setTrackedInterval(callback: () => void, tickInterval: number): 
  * @returns Timeout identifier.
  */
 export function setTrackedTimeout(callback: () => void, tickDelay: number): number {
+  const safeDelay = Number.isFinite(tickDelay) ? Math.max(0, Math.floor(tickDelay)) : 0;
   let id: number | undefined;
   let ranSync = false;
   id = mc.system.runTimeout(() => {
@@ -109,17 +110,37 @@ export function setTrackedTimeout(callback: () => void, tickDelay: number): numb
     } catch (error) {
       errorLog('[TimerManager] Error in tracked timeout callback:', error);
     }
-  }, tickDelay);
+  }, safeDelay);
   if (!ranSync) {
     timeoutIds.add(id);
   }
   return id;
 }
 
+/**
+ * Schedules a generator job with `mc.system.runJob` and removes it from tracking once completed.
+ *
+ * @param generator Generator workload to execute across ticks.
+ * @returns Numeric job identifier.
+ */
 export function setTrackedJob(generator: Generator<void, void, void>): number {
-  const id = mc.system.runJob(generator);
-  jobIds.add(id);
-  return id;
+  let jobId: number | undefined;
+  let finishedSync = false;
+  function* trackedGenerator(): Generator<void, void, void> {
+    try {
+      yield* generator;
+    } finally {
+      finishedSync = true;
+      if (jobId !== undefined) {
+        jobIds.delete(jobId);
+      }
+    }
+  }
+  jobId = mc.system.runJob(trackedGenerator());
+  if (!finishedSync) {
+    jobIds.add(jobId);
+  }
+  return jobId;
 }
 
 export function clearTrackedInterval(id: number): void {

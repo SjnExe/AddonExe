@@ -44,6 +44,8 @@ function handlePlayerLeave(event: mc.PlayerLeaveAfterEvent) {
     mc.world.sendMessage(msg);
   }
 
+  playerCache.removePlayerFromCache(event.playerId);
+
   if (isWatched(event.playerId)) {
     for (const staff of playerCache.getAllPlayersFromCache()) {
       if (staff.isValid && hasPermission(staff, 'group.mod')) {
@@ -54,6 +56,7 @@ function handlePlayerLeave(event: mc.PlayerLeaveAfterEvent) {
 
   cancelActiveTeleportWarmup(event.playerId);
   clearTeleportProtection(event.playerId);
+  playerDataManager.clearPendingPayment(event.playerId);
   clearPlayerTpaRequests(event.playerId);
   setStaffChatState(event.playerId, false);
   setTeamChatState(event.playerId, false);
@@ -79,7 +82,6 @@ function handlePlayerLeave(event: mc.PlayerLeaveAfterEvent) {
   clearPlayerRankCache(event.playerId);
   clearCommandCooldown(event.playerId);
   playerDataManager.handlePlayerLeave(event.playerId);
-  playerCache.removePlayerFromCache(event.playerId);
   debugLog(`[AddonExe] Player ${event.playerName} left.`);
 }
 
