@@ -43,7 +43,7 @@ function shopKey(dimensionId: string, loc: mc.Vector3): string {
 /** Loads persisted player chest shops from dynamic properties. */
 export function loadChestShops(): void {
   const loaded = storage.load<[string, ChestShopRecord][]>();
-  shops = loaded ? new Map(loaded) : new Map();
+  shops = loaded ? new Map<string, ChestShopRecord>(loaded) : new Map<string, ChestShopRecord>();
   debugLog(`[ChestShop] Loaded ${shops.size} chest shops.`);
 }
 
@@ -579,7 +579,7 @@ export function handleChestShopInteract(event: mc.PlayerInteractWithBlockBeforeE
   }
   event.cancel = true;
 
-  mc.system.run(async () => {
+  mc.system.run(() => {
     if (!player.isValid || !block.isValid) {
       return;
     }
@@ -594,7 +594,7 @@ export function handleChestShopInteract(event: mc.PlayerInteractWithBlockBeforeE
     const form = new ActionFormBuilder()
       .title(`${latestShop.ownerName}'s Chest Shop`)
       .body(`§7Action: §e${verb} ${latestShop.amount}x ${label}\n§7Price: §2${formatCurrency(latestShop.price)}`);
-    form.button(`§l§2${verb} ${latestShop.amount}x ${label}`, 'textures/ui/trade_icon', async () => {
+    form.button(`§l§2${verb} ${latestShop.amount}x ${label}`, 'textures/ui/trade_icon', () => {
       if (!player.isValid || !block.isValid || player.dimension.id !== blockDimId) {
         return;
       }
@@ -622,7 +622,7 @@ export function handleChestShopInteract(event: mc.PlayerInteractWithBlockBeforeE
       }
       executeChestShopTrade(player, block, confirmedShop);
     });
-    await form.show(player);
+    void form.show(player);
   });
   return true;
 }

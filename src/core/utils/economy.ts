@@ -139,7 +139,13 @@ export interface TaxPolicy {
   maxTax?: number;
 }
 
-/** Calculates tax and net amount using an optional flat fee, continuous 2-tier percentage bracket, and min/max clamps. */
+/**
+ * Calculates tax and net amount using an optional flat fee, continuous 2-tier percentage bracket, and min/max clamps.
+ *
+ * @param grossAmount Base transaction amount before tax.
+ * @param policy Tax configuration rules.
+ * @returns Computed tax, net amount after tax, and total cost including tax.
+ */
 export function calculateTaxWithPolicy(
   grossAmount: number,
   policy: TaxPolicy,
@@ -154,7 +160,7 @@ export function calculateTaxWithPolicy(
   const aboveRate =
     policy.aboveTierRatePercent !== undefined ? Math.max(0, Number(policy.aboveTierRatePercent)) / 100 : baseRate;
 
-  let pctTax = 0;
+  let pctTax: number;
   if (threshold > 0 && grossAmount > threshold) {
     pctTax = threshold * baseRate + (grossAmount - threshold) * aboveRate;
   } else {

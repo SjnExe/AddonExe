@@ -59,7 +59,7 @@ export async function showWorldProtectionListPanel(
     await showPanel(player, 'addWorldProtectionPanel', { ...context, page: 1 });
   });
 
-  form.button('§l§dGet Selection Wand\n§r§7Break=Pos1, Interact=Pos2', 'textures/items/gold_axe', async () => {
+  form.button('§l§dGet Selection Wand\n§r§7Break=Pos1, Interact=Pos2', 'textures/items/gold_axe', () => {
     if (!player.isValid) {
       return;
     }

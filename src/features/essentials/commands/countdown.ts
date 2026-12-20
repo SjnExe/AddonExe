@@ -155,7 +155,11 @@ const countdownCommand: CustomCommand = {
       return;
     }
 
-    const rawAction = String(args.secondsOrAction ?? '')
+    const rawAction = (
+      typeof args.secondsOrAction === 'string' || typeof args.secondsOrAction === 'number'
+        ? String(args.secondsOrAction)
+        : ''
+    )
       .trim()
       .toLowerCase();
     const message = typeof args.message === 'string' ? args.message : undefined;

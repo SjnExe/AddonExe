@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { MockConstructable } from '@core/__tests__/__mocks__/utils.js';
 import * as configLoader from '@core/config/configurations.js';
 import { addPlayerToCache, clearPlayerCache } from '@core/data/playerCache.js';
+import * as playerDataManager from '@core/data/playerDataManager.js';
 import { _clearXrayForTest, clearPlayerMiningStats, refreshXrayCache } from '@features/anticheat/xray/manager.js';
 import * as mc from '@minecraft/server';
 import { MinecraftBlockTypes, MinecraftDimensionTypes } from '@minecraft/vanilla-data';
@@ -129,10 +130,10 @@ describe('XrayManager Heuristics', () => {
     const modSendMessage = mock();
     modPlayer.sendMessage = modSendMessage;
     // Mock getPlayer to satisfy permission check
-    const pDataSpy = spyOn(configLoader, 'getPlayer' as any).mockReturnValue({
+    const pDataSpy = spyOn(playerDataManager, 'getPlayer').mockReturnValue({
       xrayNotificationsEnabled: true,
       roles: ['group.mod'],
-    });
+    } as any);
 
     addPlayerToCache(modPlayer);
 

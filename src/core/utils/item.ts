@@ -249,7 +249,7 @@ export function resolveIcon(typeId: string): string {
     const entityName = normalized.replace('_spawn_egg', '');
     iconPath = `textures/items/spawn_eggs/spawn_egg_${entityName}`;
   } else {
-    let isBlock = false;
+    let isBlock: boolean;
     try {
       const fullId = typeId.includes(':') ? typeId : 'minecraft:' + normalized;
       isBlock = Boolean(mc.BlockTypes?.get?.(fullId));

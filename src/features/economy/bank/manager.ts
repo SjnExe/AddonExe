@@ -359,6 +359,15 @@ export function createFixedDeposit(
   };
 }
 
+/**
+ * Claims a matured Fixed Deposit or breaks an active one early with a penalty.
+ *
+ * @param player Player owning the Fixed Deposit.
+ * @param idOrIndex Optional deposit identifier or 1-based index.
+ * @param allowEarlyBreak Whether early breaking is permitted before maturity.
+ * @param nowMs Current epoch timestamp in milliseconds.
+ * @returns Operation result with success flag, feedback message, and payout amount.
+ */
 export function claimOrBreakFixedDeposit(
   player: mc.Player,
   idOrIndex?: string,
@@ -413,8 +422,8 @@ export function claimOrBreakFixedDeposit(
     };
   }
 
-  let payout = fd.principal;
-  let msg = '';
+  let payout: number;
+  let msg: string;
 
   if (isMatured) {
     const interest = Math.round(fd.principal * (fd.ratePercent / 100) * 100) / 100;

@@ -45,7 +45,7 @@ export function handleDoubleDoorInteract(player: mc.Player, block: mc.Block, opt
   }
 
   const dimension = player.dimension;
-  let currentOpen = false;
+  let currentOpen: boolean;
 
   try {
     const rawOpen = block.permutation.getState('open_bit');

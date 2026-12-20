@@ -932,7 +932,7 @@ export function applyGlobalPriceMultiplier(
  * @returns Operation result.
  */
 export function resetShopToDefaults(): ActionResult {
-  configurations.resetShopConfig();
+  void configurations.resetShopConfig();
   debugLog('[ShopAdminManager] Reset shop configuration to default preset.');
   return { success: true, message: 'Shop configuration reset to default preset.' };
 }

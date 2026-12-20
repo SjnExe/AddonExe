@@ -671,7 +671,7 @@ export interface SellAllPreview {
 
 function buildReverseSellMap(): Map<string, { itemKey: string; shopItem: ItemInfo }[]> {
   ensureShopLookupCaches();
-  return cachedReverseSellMap ?? new Map();
+  return cachedReverseSellMap ?? new Map<string, { itemKey: string; shopItem: ItemInfo }[]>();
 }
 
 function isSellableStackConditionMet(stack: mc.ItemStack): boolean {

@@ -144,7 +144,7 @@ export function pruneExpiredTempRanks(): void {
 export function initializeTempRanks(): void {
   try {
     const loaded = storage.load<[string, TempRankRecord][]>();
-    tempRanks = loaded ? new Map(loaded) : new Map();
+    tempRanks = loaded ? new Map<string, TempRankRecord>(loaded) : new Map<string, TempRankRecord>();
     debugLog(`[TempRank] Loaded ${tempRanks.size} temporary rank(s).`);
   } catch (err) {
     errorLog(`[TempRank] Failed to load temporary ranks: ${String(err)}`);

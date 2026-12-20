@@ -337,12 +337,11 @@ async function createTickingAreaFast(dimension: mc.Dimension, name: string, x: n
   };
 
   try {
-    if (isDefined(mc.world?.tickingAreaManager?.hasCapacity) && !mc.world.tickingAreaManager.hasCapacity(options)) {
-      debugLog(
-        `[RTP] TickingAreaManager capacity reached (${mc.world.tickingAreaManager.chunkCount}/${mc.world.tickingAreaManager.maxChunkCount}), using fallback`,
-      );
-    } else if (isDefined(mc.world?.tickingAreaManager?.createTickingArea)) {
-      await mc.world.tickingAreaManager.createTickingArea(name, options);
+    const tam = mc.world?.tickingAreaManager;
+    if (tam && typeof tam.hasCapacity === 'function' && !tam.hasCapacity(options)) {
+      debugLog(`[RTP] TickingAreaManager capacity reached (${tam.chunkCount}/${tam.maxChunkCount}), using fallback`);
+    } else if (tam && typeof tam.createTickingArea === 'function') {
+      await tam.createTickingArea(name, options);
       return;
     }
   } catch {
@@ -382,8 +381,9 @@ async function waitForChunkReady(dimension: mc.Dimension, x: number, z: number):
 
 function safeRemoveTickingArea(dimension: mc.Dimension, name: string): void {
   try {
-    if (isDefined(mc.world?.tickingAreaManager?.hasTickingArea) && mc.world.tickingAreaManager.hasTickingArea(name)) {
-      mc.world.tickingAreaManager.removeTickingArea(name);
+    const tam = mc.world?.tickingAreaManager;
+    if (tam && typeof tam.hasTickingArea === 'function' && tam.hasTickingArea(name)) {
+      tam.removeTickingArea(name);
       return;
     }
   } catch {

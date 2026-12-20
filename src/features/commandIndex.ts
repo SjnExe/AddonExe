@@ -54,21 +54,23 @@ export async function loadCommands(): Promise<void> {
       import('./test/commands/test.js'),
     ]);
     if (isDefined(cmdDebug)) {
-      if (Array.isArray(cmdDebug)) {
-        for (const cmd of cmdDebug) {
+      const debugModule = cmdDebug as CommandModule;
+      if (Array.isArray(debugModule)) {
+        for (const cmd of debugModule) {
           commandManager.register(cmd);
         }
       } else {
-        commandManager.register(cmdDebug);
+        commandManager.register(debugModule);
       }
     }
     if (isDefined(cmdTest)) {
-      if (Array.isArray(cmdTest)) {
-        for (const cmd of cmdTest) {
+      const testModule = cmdTest as CommandModule;
+      if (Array.isArray(testModule)) {
+        for (const cmd of testModule) {
           commandManager.register(cmd);
         }
       } else {
-        commandManager.register(cmdTest);
+        commandManager.register(testModule);
       }
     }
   }

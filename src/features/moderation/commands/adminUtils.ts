@@ -60,7 +60,7 @@ const enderseeCommand: CustomCommand = {
     }
     const targetId = target.id;
     const targetName = target.name;
-    mc.system.run(async () => {
+    mc.system.run(() => {
       if (!executor.isValid || !target.isValid) {
         return;
       }
@@ -75,7 +75,7 @@ const enderseeCommand: CustomCommand = {
         items.forEach((entry, idx) => {
           const name = resolveTradeItemDisplayName(entry.typeId, entry.nameTag);
           const icon = resolveTradeItemIcon(entry.typeId);
-          form.button(`§f${name} §7x${entry.amount}`, icon, async () => {
+          form.button(`§f${name} §7x${entry.amount}`, icon, () => {
             if (!executor.isValid) {
               return;
             }
@@ -115,7 +115,7 @@ const enderseeCommand: CustomCommand = {
           });
         });
       }
-      await form.show(executor);
+      void form.show(executor);
     });
   },
 };

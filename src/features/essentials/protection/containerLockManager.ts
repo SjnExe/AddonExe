@@ -62,7 +62,7 @@ function lockKey(dimensionId: string, loc: mc.Vector3): string {
 export function loadContainerLocks(): void {
   try {
     const parsed = storage.load<[string, ContainerLockRecord][]>();
-    locks = parsed ? new Map(parsed) : new Map();
+    locks = parsed ? new Map<string, ContainerLockRecord>(parsed) : new Map<string, ContainerLockRecord>();
     debugLog(`[ContainerLock] Loaded ${locks.size} locked containers.`);
   } catch (err) {
     errorLog(`[ContainerLock] Failed to load locks: ${String(err)}`);

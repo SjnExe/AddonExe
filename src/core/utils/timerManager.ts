@@ -100,6 +100,7 @@ export function setTrackedTimeout(callback: () => void, tickDelay: number): numb
   const safeDelay = Number.isFinite(tickDelay) ? Math.max(0, Math.floor(tickDelay)) : 0;
   let id: number | undefined;
   let ranSync = false;
+  // eslint-disable-next-line prefer-const -- assigned after callback creation to guard against synchronous execution TDZ
   id = mc.system.runTimeout(() => {
     ranSync = true;
     if (id !== undefined) {
@@ -124,6 +125,7 @@ export function setTrackedTimeout(callback: () => void, tickDelay: number): numb
  * @returns Numeric job identifier.
  */
 export function setTrackedJob(generator: Generator<void, void, void>): number {
+  // eslint-disable-next-line prefer-const -- assigned after generator creation to guard against synchronous execution TDZ
   let jobId: number | undefined;
   let finishedSync = false;
   function* trackedGenerator(): Generator<void, void, void> {

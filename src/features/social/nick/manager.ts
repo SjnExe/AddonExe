@@ -10,7 +10,7 @@ let nicks = new Map<string, string>();
 /** Loads persisted player nicknames from dynamic properties. */
 export function loadNicknames(): void {
   const loaded = storage.load<[string, string][]>();
-  nicks = loaded ? new Map(loaded) : new Map();
+  nicks = loaded ? new Map<string, string>(loaded) : new Map<string, string>();
   debugLog(`[Nick] Loaded ${nicks.size} player nicknames.`);
 }
 

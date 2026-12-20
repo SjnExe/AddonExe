@@ -611,7 +611,7 @@ async function showAddItemModal(
     }
   } else {
     // Offline target
-    let assignedSlot: number | -1 = -1;
+    let assignedSlot = -1;
     let isFull = false;
     updatePlayerData(targetPlayerId, (d) => {
       const serialized = serializeItem(newItem);

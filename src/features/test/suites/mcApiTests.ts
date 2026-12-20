@@ -148,6 +148,7 @@ export function registerMcApiTests(): void {
       } catch (err: unknown) {
         throw new Error(
           `Failed to import @minecraft/server-gametest: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
         );
       }
 
@@ -177,6 +178,7 @@ export function registerMcApiTests(): void {
       } catch (err: unknown) {
         throw new Error(
           `Failed to spawn simulated player (${players.length > 0 ? 'near player' : 'default location, no players online'}): ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
         );
       }
 
@@ -211,18 +213,21 @@ export function registerMcApiTests(): void {
         cleanupError = err;
       }
 
-      if (assertionError) {
-        if (cleanupError) {
+      if (assertionError !== undefined) {
+        if (cleanupError !== undefined) {
           warnLog(
-            `[TestRunner] Failed to disconnect simulated bot during cleanup: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`,
+            `[TestRunner] Failed to disconnect simulated bot during cleanup: ${cleanupError instanceof Error ? cleanupError.message : 'Unknown error'}`,
           );
         }
-        throw assertionError;
+        throw assertionError instanceof Error
+          ? assertionError
+          : new Error('Assertion failed', { cause: assertionError });
       }
 
-      if (cleanupError) {
+      if (cleanupError !== undefined) {
         throw new Error(
-          `Failed to disconnect simulated bot: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`,
+          `Failed to disconnect simulated bot: ${cleanupError instanceof Error ? cleanupError.message : 'Unknown error'}`,
+          { cause: cleanupError },
         );
       }
     });
@@ -234,6 +239,7 @@ export function registerMcApiTests(): void {
       } catch (err: unknown) {
         throw new Error(
           `Failed to import @minecraft/debug-utilities: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
         );
       }
 

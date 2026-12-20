@@ -129,7 +129,9 @@ export async function fetchVanillaTextures(): Promise<Set<string>> {
     }
     console.log(`[IconLint] Cached ${texturesToCache.length} vanilla textures.`);
   } catch (e) {
-    throw new Error(`[IconLint] Failed to fetch vanilla textures: ${e}`);
+    throw new Error(`[IconLint] Failed to fetch vanilla textures: ${e instanceof Error ? e.message : String(e)}`, {
+      cause: e,
+    });
   }
 
   return validTextures;
@@ -140,7 +142,7 @@ export async function fetchVanillaTextures(): Promise<Set<string>> {
  *
  * @returns Set of valid custom texture identifier paths.
  */
-async function getCustomTextures(): Promise<Set<string>> {
+function getCustomTextures(): Set<string> {
   const customTextures = new Set<string>();
   const pngGlob = new Bun.Glob('**/*.png');
   const pngFiles = Array.from(pngGlob.scanSync({ cwd: resourcePackDir, absolute: false }));
@@ -200,11 +202,8 @@ async function extractUsedIcons(): Promise<Map<string, string[]>> {
 export async function validateIcons(): Promise<void> {
   console.log('--- Starting Strict Icon Validation ---');
 
-  const [vanillaTextures, customTextures, usedIcons] = await Promise.all([
-    fetchVanillaTextures(),
-    getCustomTextures(),
-    extractUsedIcons(),
-  ]);
+  const customTextures = getCustomTextures();
+  const [vanillaTextures, usedIcons] = await Promise.all([fetchVanillaTextures(), extractUsedIcons()]);
 
   let errors = 0;
 
