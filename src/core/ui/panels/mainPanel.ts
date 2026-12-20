@@ -2,7 +2,15 @@ import { getMenuItemsForHub, isMenuItemActive, MenuHubId } from '@core/ui/menuRe
 import { Player } from '@minecraft/server';
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 
-/** Renders a standard dark theme multi-column category hub menu for a specific hub ID. */
+/**
+ * Renders a standard dark theme multi-column category hub menu for a specific hub ID.
+ *
+ * @param player Player viewing the hub menu.
+ * @param hubId Registered menu hub identifier.
+ * @param titleText Display title shown in the form header.
+ * @param bodyText Optional subtitle description displayed above buttons.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showHubPanel(
   player: Player,
   hubId: MenuHubId,
@@ -35,8 +43,8 @@ export async function showHubPanel(
   if (hubId !== 'main') {
     form.addBackButton(async () => {
       if (hubId.startsWith('staff_')) {
-        const { showStaffDashboardPanel } = await import('./adminPanel.js');
-        await showStaffDashboardPanel(player);
+        const { showPanel } = await import('@core/ui/uiManager.js');
+        await showPanel(player, 'staffHub');
       } else {
         await showMainPanel(player);
       }

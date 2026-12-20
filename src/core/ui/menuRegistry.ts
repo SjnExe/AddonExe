@@ -255,7 +255,7 @@ export function initializeDefaultMenuItems(): void {
     order: 60,
     action: async (p) => {
       const { showPlayerListPanel } = await import('@core/ui/panels/playerPanel.js');
-      await showPlayerListPanel(p);
+      await showPlayerListPanel(p, 1, { onBack: () => showPanel(p, 'economyHub') });
     },
   });
 
@@ -431,7 +431,7 @@ export function initializeDefaultMenuItems(): void {
         await showRankSystemConfigPanel(p);
       } else {
         const { showMyStatsPanel } = await import('@core/ui/panels/playerPanel.js');
-        await showMyStatsPanel(p);
+        await showMyStatsPanel(p, { onBack: () => showPanel(p, 'socialHub') });
       }
     },
   });

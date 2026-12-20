@@ -35,7 +35,7 @@ export async function showConfirmationDialog(
 
   try {
     const { canceled } = await form.show(player, { wait: true });
-    if (canceled && onCancel) {
+    if (player.isValid !== false && canceled && onCancel) {
       await onCancel();
     }
   } catch {
