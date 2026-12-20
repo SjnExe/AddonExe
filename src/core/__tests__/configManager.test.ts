@@ -70,7 +70,9 @@ describe('ConfigManager', () => {
     mockConfigManagerInstance.get.mockReturnValue(mockConfig);
 
     updateConfig('key', 'value');
+    expect(mockConfigManagerInstance.update).toHaveBeenCalledTimes(1);
     expect(mockConfigManagerInstance.update).toHaveBeenCalledWith('key', 'value');
+    expect(callback).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledWith(mockConfig);
   });
 
@@ -81,6 +83,7 @@ describe('ConfigManager', () => {
 
     const ok = updateMultipleConfig({ a: 1, b: 2 });
     expect(ok).toBe(false);
+    expect(mockConfigManagerInstance.updateMultiple).toHaveBeenCalledTimes(1);
     expect(mockConfigManagerInstance.updateMultiple).toHaveBeenCalledWith({ a: 1, b: 2 });
     expect(callback).not.toHaveBeenCalled();
   });
@@ -94,17 +97,26 @@ describe('ConfigManager', () => {
 
     const ok = updateMultipleConfig({ a: 1 });
     expect(ok).toBe(true);
+    expect(mockConfigManagerInstance.updateMultiple).toHaveBeenCalledTimes(1);
+    expect(mockConfigManagerInstance.updateMultiple).toHaveBeenCalledWith({ a: 1 });
+    expect(callback).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledWith(mockConfig);
   });
 
   it('reloadConfig should notify listeners after reloading', () => {
     const callback = mock();
     onConfigUpdated(callback);
-    const mockConfig = { reloaded: true };
-    mockConfigManagerInstance.get.mockReturnValue(mockConfig);
+    const oldConfig = { reloaded: false };
+    const reloadedConfig = { reloaded: true };
+    let currentConfig = oldConfig;
+    mockConfigManagerInstance.get.mockImplementation(() => currentConfig);
+    mockConfigManagerInstance.reload.mockImplementationOnce(() => {
+      currentConfig = reloadedConfig;
+    });
 
     reloadConfig();
     expect(mockConfigManagerInstance.reload).toHaveBeenCalledTimes(1);
-    expect(callback).toHaveBeenCalledWith(mockConfig);
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(reloadedConfig);
   });
 });

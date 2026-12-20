@@ -1,3 +1,5 @@
+import { consumeRecoveredEscrowPlayerIds } from '@core/data/escrowManager.js';
+import { getPlayerNameById, loadPlayerData } from '@core/data/playerDataManager.js';
 import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
 import { serviceLocator } from '@core/services/serviceLocator.js';
 import { loadBounties } from '@features/economy/bounty/manager.js';
@@ -38,6 +40,12 @@ export async function initialize(_isMigration: boolean) {
     getLeaderboard,
     updateAndSaveLeaderboard,
   });
+  for (const playerId of consumeRecoveredEscrowPlayerIds()) {
+    const recoveredData = loadPlayerData(playerId);
+    if (recoveredData) {
+      updateAndSaveLeaderboard(playerId, getPlayerNameById(playerId) ?? playerId, recoveredData.balance);
+    }
+  }
 
   // Register configurations
   const { resetEconomyConfig, registerConfigReset } = await import('@core/config/configurations.js');
