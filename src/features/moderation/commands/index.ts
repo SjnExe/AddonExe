@@ -9,6 +9,7 @@ import cmdChatlog from './chatlog.js';
 import cmdClearchat from './clearchat.js';
 import cmdFreeze from './freeze.js';
 import cmdInventory from './inventory.js';
+import cmdJail from './jail.js';
 import cmdKick from './kick.js';
 import cmdMaintenance from './maintenance.js';
 import cmdMute from './mute.js';
@@ -28,6 +29,7 @@ export const moderationCommands: CommandModule[] = [
   cmdClearchat,
   cmdFreeze,
   cmdInventory,
+  cmdJail,
   cmdKick,
   cmdMaintenance,
   cmdMute,
