@@ -15,6 +15,12 @@ import * as mc from '@minecraft/server';
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 
+/** Navigation options for player panels to preserve originating menu context. */
+export interface PlayerPanelOptions {
+  /** Custom callback executed when the player presses the Back button. */
+  onBack?: () => Promise<void>;
+}
+
 async function showPaginatedOnlinePlayers(
   player: mc.Player,
   title: string,
@@ -46,7 +52,9 @@ async function showPaginatedOnlinePlayers(
         // Ignore
       }
       formBuilder.button(`${p.name}\n§r${rankText}${pingText}`, getPlayerIcon(p), () => {
-        void showPlayerActionsPanel(player, p.id, p.name);
+        void showPlayerActionsPanel(player, p.id, p.name, {
+          onBack: () => onPageChange(page),
+        });
       });
     },
     onPageChange,
@@ -56,30 +64,107 @@ async function showPaginatedOnlinePlayers(
   await form.show(player);
 }
 
-export async function showPlayerListPanel(player: mc.Player, page: number = 1): Promise<void> {
+/**
+ * Displays the paginated list of online players visible to the requester.
+ *
+ * @param player Requesting player instance.
+ * @param page Current pagination page (1-indexed).
+ * @param options Optional navigation context.
+ * @returns Promise resolving when the panel closes.
+ */
+export async function showPlayerListPanel(
+  player: mc.Player,
+  page: number = 1,
+  options?: PlayerPanelOptions,
+): Promise<void> {
+  const onBack = options?.onBack ?? (() => showPanel(player, 'socialHub'));
   await showPaginatedOnlinePlayers(
     player,
     'Online Players',
     page,
-    (newPage) => showPlayerListPanel(player, newPage),
-    async () => {
-      const { showMainPanel } = await import('./mainPanel.js');
-      await showMainPanel(player);
-    },
+    (newPage) => showPlayerListPanel(player, newPage, options),
+    onBack,
   );
 }
 
-export async function showPlayerManagementPanel(player: mc.Player, page: number = 1): Promise<void> {
+/**
+ * Displays the staff paginated player management list.
+ *
+ * @param player Staff player instance.
+ * @param page Current pagination page (1-indexed).
+ * @param options Optional navigation context.
+ * @returns Promise resolving when the panel closes.
+ */
+export async function showPlayerManagementPanel(
+  player: mc.Player,
+  page: number = 1,
+  options?: PlayerPanelOptions,
+): Promise<void> {
+  const onBack = options?.onBack ?? (() => showPanel(player, 'staffPlayerHub'));
   await showPaginatedOnlinePlayers(
     player,
     'Player Management',
     page,
-    (newPage) => showPlayerManagementPanel(player, newPage),
-    async () => {
-      const { showStaffDashboardPanel } = await import('./adminPanel.js');
-      await showStaffDashboardPanel(player);
-    },
+    (newPage) => showPlayerManagementPanel(player, newPage, options),
+    onBack,
   );
+}
+
+async function showPlayerModerationActionsPanel(
+  player: mc.Player,
+  targetPlayerId: string,
+  targetPlayerName: string,
+  options?: PlayerPanelOptions,
+): Promise<void> {
+  const form = new ActionFormBuilder().grid(2).title(`Moderate: ${targetPlayerName}`);
+  const onlineTarget = getPlayerFromCache(targetPlayerId);
+
+  form.body(isDefined(onlineTarget) ? '§7Status: §aOnline' : '§7Status: §cOffline');
+
+  form.button('Warn', 'textures/ui/WarningGlyph', () => {
+    void import('@features/moderation/ui/panel.js').then((m) => m.handleWarnPlayer(player, targetPlayerId));
+  });
+  form.button('Kick', 'textures/ui/cancel', () => {
+    void import('@features/moderation/ui/panel.js').then((m) => m.handleKickPlayer(player, targetPlayerId));
+  });
+  form.button('Mute', 'textures/ui/mute_on', () => {
+    void import('@features/moderation/ui/panel.js').then((m) => m.handleMutePlayer(player, targetPlayerId));
+  });
+  form.button('Unmute', 'textures/ui/mute_off', () => {
+    void import('@features/moderation/ui/panel.js').then((m) => m.handleUnmutePlayer(player, targetPlayerId));
+  });
+  form.button('§cBan', 'textures/ui/hammer_l', () => {
+    void import('@features/moderation/ui/panel.js').then((m) => m.handleBanPlayer(player, targetPlayerId));
+  });
+  if (isDefined(onlineTarget)) {
+    const isFrozen = onlineTarget.hasTag(frozenTag);
+    form.button(isFrozen ? 'Unfreeze' : 'Freeze', 'textures/ui/lock_color', async () => {
+      const { freezePlayer, unfreezePlayer } = await import('@features/moderation/commands/freeze.js');
+      if (!player.isValid) {
+        return;
+      }
+      const liveTarget = getPlayerFromCache(targetPlayerId);
+      if (!isDefined(liveTarget) || !liveTarget.isValid) {
+        player.sendMessage(`§c${targetPlayerName} is no longer online.`);
+        return;
+      }
+      if (liveTarget.hasTag(frozenTag)) {
+        unfreezePlayer(player, liveTarget);
+      } else {
+        freezePlayer(player, liveTarget);
+      }
+    });
+  }
+  form.button('Moderation History', 'textures/ui/icon_book_writable', async () => {
+    const { showPlayerModerationHistoryPanel } = await import('@features/moderation/ui/panel.js');
+    await showPlayerModerationHistoryPanel(player, targetPlayerName, targetPlayerId);
+  });
+
+  form.addBackButton(async () => {
+    await showPlayerActionsPanel(player, targetPlayerId, targetPlayerName, options);
+  });
+
+  await form.show(player);
 }
 
 /**
@@ -88,12 +173,14 @@ export async function showPlayerManagementPanel(player: mc.Player, page: number 
  * @param player Staff or requesting player opening the panel.
  * @param targetPlayerId Target player's unique identifier.
  * @param targetPlayerName Target player's display name.
+ * @param options Optional navigation context preserving the originating list/page.
  * @returns Promise resolving when the panel closes.
  */
 export async function showPlayerActionsPanel(
   player: mc.Player,
   targetPlayerId: string,
   targetPlayerName: string,
+  options?: PlayerPanelOptions,
 ): Promise<void> {
   const form = new ActionFormBuilder().title(targetPlayerName);
   const isModMode = hasPermission(player, 'ui.panel.mod');
@@ -117,32 +204,9 @@ export async function showPlayerActionsPanel(
   }
 
   if (isModMode) {
-    form.button('Warn', 'textures/ui/WarningGlyph', () => {
-      void import('@features/moderation/ui/panel.js').then((m) => m.handleWarnPlayer(player, targetPlayerId));
+    form.button('§l§cModeration Actions\n§r§7Warn, kick, mute, ban, freeze', 'textures/ui/hammer_l', async () => {
+      await showPlayerModerationActionsPanel(player, targetPlayerId, targetPlayerName, options);
     });
-    form.button('Kick', 'textures/ui/cancel', () => {
-      void import('@features/moderation/ui/panel.js').then((m) => m.handleKickPlayer(player, targetPlayerId));
-    });
-    form.button('Mute', 'textures/ui/mute_on', () => {
-      void import('@features/moderation/ui/panel.js').then((m) => m.handleMutePlayer(player, targetPlayerId));
-    });
-    form.button('Unmute', 'textures/ui/mute_off', () => {
-      void import('@features/moderation/ui/panel.js').then((m) => m.handleUnmutePlayer(player, targetPlayerId));
-    });
-    form.button('Ban', 'textures/ui/hammer_l', () => {
-      void import('@features/moderation/ui/panel.js').then((m) => m.handleBanPlayer(player, targetPlayerId));
-    });
-    if (isDefined(onlineTarget)) {
-      const isFrozen = onlineTarget.hasTag(frozenTag);
-      form.button(isFrozen ? 'Unfreeze' : 'Freeze', 'textures/ui/lock_color', async () => {
-        const { freezePlayer, unfreezePlayer } = await import('@features/moderation/commands/freeze.js');
-        if (onlineTarget.hasTag(frozenTag)) {
-          unfreezePlayer(player, onlineTarget);
-        } else {
-          freezePlayer(player, onlineTarget);
-        }
-      });
-    }
     if (hasPermission(player, 'ui.panel.admin') || hasPermission(player, 'cmd.rank.admin')) {
       form.button('Manage Ranks', 'textures/ui/permissions_op_crown', async () => {
         const { showRankManagementPanel } = await import('@features/ranks/ui/panel.js');
@@ -160,10 +224,6 @@ export async function showPlayerActionsPanel(
     form.button('See Ender Chest', 'textures/ui/icon_recipe_equipment', async () => {
       const { showEnderChestPanel } = await import('@core/ui/panels/inventoryPanel.js');
       await showEnderChestPanel(player, targetPlayerId);
-    });
-    form.button('Moderation History', 'textures/ui/icon_book_writable', async () => {
-      const { showPlayerModerationHistoryPanel } = await import('@features/moderation/ui/panel.js');
-      await showPlayerModerationHistoryPanel(player, targetPlayerName, targetPlayerId);
     });
     form.button('Teleport To', 'textures/ui/icon_map', () => {
       if (!player.isValid) {
@@ -215,7 +275,7 @@ export async function showPlayerActionsPanel(
           }
         }
       }
-      await showPlayerActionsPanel(player, targetPlayerId, targetPlayerName);
+      await showPlayerActionsPanel(player, targetPlayerId, targetPlayerName, options);
     });
   }
 
@@ -247,7 +307,9 @@ export async function showPlayerActionsPanel(
   });
 
   form.addBackButton(async () => {
-    if (hasPermission(player, 'ui.panel.mod')) {
+    if (options?.onBack) {
+      await options.onBack();
+    } else if (hasPermission(player, 'ui.panel.mod')) {
       await showPlayerManagementPanel(player);
     } else {
       await showPlayerListPanel(player);
@@ -257,7 +319,14 @@ export async function showPlayerActionsPanel(
   await form.show(player);
 }
 
-export async function showMyStatsPanel(player: mc.Player): Promise<void> {
+/**
+ * Displays the requesting player's personal statistics summary.
+ *
+ * @param player Player viewing their own statistics.
+ * @param options Optional navigation context.
+ * @returns Promise resolving when the panel closes.
+ */
+export async function showMyStatsPanel(player: mc.Player, options?: PlayerPanelOptions): Promise<void> {
   const form = new ActionFormBuilder().title('Your Stats');
   const data = loadPlayerData(player.id);
 
@@ -302,7 +371,11 @@ export async function showMyStatsPanel(player: mc.Player): Promise<void> {
   }
 
   form.addBackButton(async () => {
-    await showPanel(player, 'profileHub');
+    if (options?.onBack) {
+      await options.onBack();
+    } else {
+      await showPanel(player, 'profileHub');
+    }
   });
 
   await form.show(player);

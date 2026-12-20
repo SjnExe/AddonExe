@@ -86,6 +86,12 @@ export async function showHelpfulLinksPanel(player: mc.Player): Promise<void> {
   await form.show(player);
 }
 
+/**
+ * Displays the configuration hub for managing server rules, helpful links, and core server info settings.
+ *
+ * @param player Administrative player opening the hub.
+ * @returns Promise resolving when the panel closes.
+ */
 export async function showRulesAndLinksConfigHub(player: mc.Player): Promise<void> {
   const form = new ActionFormBuilder()
     .title('Rules & Links Manager')
@@ -98,7 +104,9 @@ export async function showRulesAndLinksConfigHub(player: mc.Player): Promise<voi
     })
     .button('Edit Server Name & Main Links', 'textures/ui/icon_book_writable', async () => {
       const { showConfigSystemPanel } = await import('@core/ui/panels/configPanel.js');
-      await showConfigSystemPanel(player, 'general_server');
+      await showConfigSystemPanel(player, 'general_server', {
+        onReturn: async (p: mc.Player) => showRulesAndLinksConfigHub(p),
+      });
     });
 
   form.addBackButton(async () => {

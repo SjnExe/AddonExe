@@ -46,10 +46,15 @@ import { showTeamMainPanel } from '@features/social/team/ui/panel.js';
 import { isDefined } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 
-const uiOpenTimestamps = new Map<string, number>();
+const uiOpenState = new Map<string, { panelId: string; timestamp: number }>();
 
+/**
+ * Clears the cached last-open panel state for a player (called on player leave).
+ *
+ * @param playerId Departed player's unique identifier.
+ */
 export function clearPlayerUiTimestamp(playerId: string): void {
-  uiOpenTimestamps.delete(playerId);
+  uiOpenState.delete(playerId);
 }
 
 type PanelRouteHandler = (player: mc.Player, context: Record<string, unknown>) => Promise<void>;
@@ -127,12 +132,17 @@ const panelRoutes: Record<string, PanelRouteHandler> = {
  */
 export async function showPanel(player: mc.Player, panelId: string, context: Record<string, unknown> = {}) {
   try {
-    const now = Date.now();
-    const lastOpen = uiOpenTimestamps.get(player.id) ?? 0;
-    if (now - lastOpen < 150) {
+    if (!isDefined(player) || player.isValid === false) {
       return;
     }
-    uiOpenTimestamps.set(player.id, now);
+
+    const now = Date.now();
+    const lastOpen = uiOpenState.get(player.id);
+    // Debounce rapid duplicate opens of the same panel without dropping legitimate Back/hub navigation.
+    if (lastOpen !== undefined && lastOpen.panelId === panelId && now - lastOpen.timestamp < 150) {
+      return;
+    }
+    uiOpenState.set(player.id, { panelId, timestamp: now });
 
     debugLog(`[UIManager] Routing panel '${panelId}'...`);
     const route = panelRoutes[panelId];
@@ -142,9 +152,7 @@ export async function showPanel(player: mc.Player, panelId: string, context: Rec
     }
 
     debugLog(`[UIManager] Panel ${panelId} is not available or not implemented.`);
-    if (player.isValid !== false) {
-      player.sendMessage(`§cPanel ${panelId} is not available.`);
-    }
+    player.sendMessage(`§cPanel ${panelId} is not available.`);
   } catch (error: unknown) {
     errorLog(`[UIManager] showPanel failed for panel '${String(panelId)}': ${String(error)}`);
     if (player.isValid !== false) {

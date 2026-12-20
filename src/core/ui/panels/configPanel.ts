@@ -56,6 +56,9 @@ export async function showConfigCategoryPanel(player: mc.Player, context: Record
         onConfirm: async () => {
           await showConfigResetPanel(player);
         },
+        onCancel: async () => {
+          await showConfigCategoryPanel(player, { ...context, page });
+        },
       });
     });
   }
@@ -236,6 +239,9 @@ export async function showConfigSystemPanel(
   }
 
   const res = await modal.show(player);
+  if (!player.isValid) {
+    return;
+  }
   if (!res) {
     await returnToCaller();
     return;
@@ -268,6 +274,12 @@ export async function showConfigSystemPanel(
   await returnToCaller();
 }
 
+/**
+ * Displays the Danger Zone panel for config transfer, full factory reset, and per-category resets.
+ *
+ * @param player Administrative player viewing the reset menu.
+ * @returns Promise resolving when the panel closes.
+ */
 export async function showConfigResetPanel(player: mc.Player): Promise<void> {
   const form = new ActionFormBuilder()
     .title('Danger Zone')
@@ -281,6 +293,9 @@ export async function showConfigResetPanel(player: mc.Player): Promise<void> {
         onConfirm: async () => {
           const res = await resetConfigSection('all', player);
           player.sendMessage(res.success ? `§a${res.message}` : `§c${res.message}`);
+        },
+        onCancel: async () => {
+          await showConfigResetPanel(player);
         },
       });
     });
@@ -297,6 +312,13 @@ export async function showConfigResetPanel(player: mc.Player): Promise<void> {
   await form.show(player);
 }
 
+/**
+ * Displays the reset menu for all systems within a configuration category.
+ *
+ * @param player Administrative player viewing the category reset panel.
+ * @param category Target configuration category identifier.
+ * @returns Promise resolving when the panel closes.
+ */
 export async function showConfigResetCategoryPanel(player: mc.Player, category: string): Promise<void> {
   const form = new ActionFormBuilder().title(`Reset ${category}`);
   const systems = getSystemsByCategory(player, category);
@@ -312,6 +334,9 @@ export async function showConfigResetCategoryPanel(player: mc.Player, category: 
         onConfirm: async () => {
           const res = await resetConfigSection(sys.id, player);
           player.sendMessage(res.success ? `§aReset ${sys.title}.` : `§c${res.message}`);
+        },
+        onCancel: async () => {
+          await showConfigResetCategoryPanel(player, category);
         },
       });
     });
@@ -337,12 +362,21 @@ export async function showConfigTransferPanel(player: mc.Player): Promise<void> 
   await form.show(player);
 }
 
+/**
+ * Displays the modal allowing administrators to export one or all system configurations as JSON.
+ *
+ * @param player Administrative player exporting configuration data.
+ * @returns Promise resolving when the export flow completes.
+ */
 export async function showConfigExportPanel(player: mc.Player): Promise<void> {
-  const modal = new CustomFormBuilder<{ system: string; info: string }>('Export Config')
+  const modal = new CustomFormBuilder<{ system: string }>('Export Config')
     .dropdown('system', 'Select System', systemOptionsCache)
-    .textField('info', 'Export Result', '', 'Click Export')
+    .label('§7Select a system above and click Export to generate a copyable JSON backup.')
     .submitButton('Export');
   const res = await modal.show(player);
+  if (!player.isValid) {
+    return;
+  }
   if (!res) {
     return showConfigTransferPanel(player);
   }
@@ -362,8 +396,8 @@ export async function showConfigExportPanel(player: mc.Player): Promise<void> {
 }
 
 async function _showExportResultPanel(player: mc.Player, jsonString: string): Promise<void> {
-  const modal = new CustomFormBuilder<{ system: string; json: string }>('Export Complete')
-    .dropdown('system', 'Data Exported:', ['JSON'])
+  const modal = new CustomFormBuilder<{ json: string }>('Export Complete')
+    .label('§aData exported as JSON. Copy the text below:')
     .textField('json', 'JSON', '', jsonString)
     .submitButton('Done');
   await modal.show(player);
@@ -488,7 +522,7 @@ function _processFormValues(
           }
         }
       } else if (typeof currentValue === 'boolean') {
-        val = val === 'true';
+        val = typeof val === 'string' ? val.trim().toLowerCase() === 'true' : Boolean(val);
       }
     }
     updates[setting.key] = val;
@@ -551,6 +585,9 @@ async function _handleResetCategory(player: mc.Player, category: string): Promis
         await resetConfigSection(sys.id, player);
       }
       player.sendMessage('§aCategory reset complete.');
+    },
+    onCancel: async () => {
+      await showConfigResetCategoryPanel(player, category);
     },
   });
 }
