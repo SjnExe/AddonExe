@@ -93,9 +93,11 @@ export const updateConfig = (key: string, value: unknown): boolean => {
   return false;
 };
 
+/** Reloads the main configuration from persistent storage and notifies listeners. */
 export const reloadConfig = () => {
   if (isDefined(mainConfigManager)) {
     mainConfigManager.reload();
+    notifyCallbacks();
   }
 };
 
@@ -112,15 +114,21 @@ export function _clearMainConfigManagerForTest(): void {
 }
 
 /**
- * Updates multiple configuration keys at once in the main config manager and notifies listeners.
+ * Updates multiple configuration keys at once in the main config manager and notifies listeners if saving succeeds.
  *
  * @param updates A dictionary of config keys and their updated values.
+ * @returns True if the update succeeded (or was handled by a mock), false if saving failed.
  */
-export const updateMultipleConfig = (updates: Record<string, unknown>) => {
+export const updateMultipleConfig = (updates: Record<string, unknown>): boolean => {
   if (isDefined(mainConfigManager)) {
-    mainConfigManager.updateMultiple(updates);
+    const updated = mainConfigManager.updateMultiple(updates) as boolean | undefined;
+    if (updated === false) {
+      return false;
+    }
     notifyCallbacks();
+    return true;
   }
+  return false;
 };
 
 /**

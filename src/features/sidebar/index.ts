@@ -1,5 +1,10 @@
 import { serviceLocator } from '@core/services/serviceLocator.js';
-import { forceUpdate, initializeSidebar, resolveGlobalPlaceholders } from '@features/sidebar/manager.js';
+import {
+  cleanup as cleanupSidebar,
+  forceUpdate,
+  initializeSidebar,
+  resolveGlobalPlaceholders,
+} from '@features/sidebar/manager.js';
 
 export async function initialize(_isMigration: boolean) {
   const { getSidebarConfig, registerConfigReset, resetSidebarConfig } = await import('@core/config/configurations.js');
@@ -26,4 +31,9 @@ export async function initialize(_isMigration: boolean) {
     reset: resetSidebarConfig,
     message: 'The sidebar configuration section has been reset to default.',
   });
+}
+
+/** Releases sidebar subsystem resources during addon shutdown. */
+export function cleanup(): void {
+  cleanupSidebar();
 }

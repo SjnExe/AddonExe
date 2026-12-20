@@ -1,11 +1,14 @@
 import { initializeChunky } from '@features/essentials/chunky/manager.js';
 import { restartAnnouncer } from '@features/essentials/commands/announcement.js';
-import { initialize as initializeFloatingText } from '@features/essentials/floatingText/manager.js';
+import {
+  cleanup as cleanupFloatingText,
+  initialize as initializeFloatingText,
+} from '@features/essentials/floatingText/manager.js';
 import { initializeGraves } from '@features/essentials/graves/manager.js';
 import { initializeLagSweeper } from '@features/essentials/lagSweeper.js';
 import { initializeContainerLocks } from '@features/essentials/protection/containerLockManager.js';
 import { initializeLandClaim } from '@features/essentials/protection/landclaim/manager.js';
-import { initializeSpawnProtection } from '@features/essentials/protection/spawnProtection.js';
+import { cleanupSpawnProtection, initializeSpawnProtection } from '@features/essentials/protection/spawnProtection.js';
 import { initializeSurvivalQoL } from '@features/essentials/survival/index.js';
 import { initializeWorldBorder } from '@features/essentials/worldBorder/manager.js';
 
@@ -37,4 +40,10 @@ export async function initialize(_isMigration: boolean) {
     reset: resetLandClaimConfig,
     message: 'The land claim configuration section has been reset to default.',
   });
+}
+
+/** Releases essentials subsystem resources and intervals during addon shutdown. */
+export function cleanup(): void {
+  cleanupSpawnProtection();
+  cleanupFloatingText();
 }

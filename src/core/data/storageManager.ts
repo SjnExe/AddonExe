@@ -89,6 +89,48 @@ export class StorageManager {
     this.dbName = dbName;
   }
 
+  private readBackup(): {
+    previousMeta: string | number | boolean | mc.Vector3 | undefined;
+    backupShards: (string | undefined)[];
+  } {
+    const previousMeta = mc.world.getDynamicProperty(`${this.dbName}:meta`);
+    const backupShards: (string | undefined)[] = [];
+    const backupCount = typeof previousMeta === 'number' ? previousMeta : 0;
+    for (let i = 0; i < backupCount; i++) {
+      backupShards.push(mc.world.getDynamicProperty(`${this.dbName}:${i}`) as string | undefined);
+    }
+    return { previousMeta, backupShards };
+  }
+
+  private restoreBackup(
+    previousMeta: string | number | boolean | mc.Vector3 | undefined,
+    backupShards: (string | undefined)[],
+  ): boolean {
+    try {
+      if (previousMeta !== undefined) {
+        mc.world.setDynamicProperty(`${this.dbName}:meta`, previousMeta);
+        for (let i = 0; i < backupShards.length; i++) {
+          mc.world.setDynamicProperty(`${this.dbName}:${i}`, backupShards[i]);
+        }
+        let cleanupIdx = backupShards.length;
+        while (mc.world.getDynamicProperty(`${this.dbName}:${cleanupIdx}`) !== undefined) {
+          mc.world.setDynamicProperty(`${this.dbName}:${cleanupIdx}`, undefined);
+          cleanupIdx++;
+        }
+      } else {
+        mc.world.setDynamicProperty(`${this.dbName}:meta`, undefined);
+        let cleanupIdx = 0;
+        while (mc.world.getDynamicProperty(`${this.dbName}:${cleanupIdx}`) !== undefined) {
+          mc.world.setDynamicProperty(`${this.dbName}:${cleanupIdx}`, undefined);
+          cleanupIdx++;
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Saves data to dynamic properties, handling sharding if necessary, and reports whether any failure was cleanly
    * rolled back or left storage in an indeterminate state.
@@ -98,67 +140,30 @@ export class StorageManager {
    */
   saveWithStatus<T>(data: T): 'saved' | 'rolled_back' | 'indeterminate' {
     let previousMeta: string | number | boolean | mc.Vector3 | undefined;
-    const backupShards: (string | undefined)[] = [];
+    let backupShards: (string | undefined)[] = [];
     let backupCompleted = false;
     try {
       const jsonString = JSON.stringify(data);
       const shardPayloads = sliceByUtf8Bytes(jsonString, chunkSize);
       const chunks = shardPayloads.length;
 
-      previousMeta = mc.world.getDynamicProperty(`${this.dbName}:meta`);
-      const backupCount = typeof previousMeta === 'number' ? previousMeta : 0;
-      for (let i = 0; i < backupCount; i++) {
-        backupShards.push(mc.world.getDynamicProperty(`${this.dbName}:${i}`) as string | undefined);
-      }
+      ({ previousMeta, backupShards } = this.readBackup());
       backupCompleted = true;
 
-      const writeShards = () => {
-        for (let i = 0; i < chunks; i++) {
-          mc.world.setDynamicProperty(`${this.dbName}:${i}`, shardPayloads[i]);
-        }
-      };
+      for (let i = 0; i < chunks; i++) {
+        mc.world.setDynamicProperty(`${this.dbName}:${i}`, shardPayloads[i]);
+      }
 
-      const cleanupOldChunks = () => {
-        let nextIndex = chunks;
-        while (mc.world.getDynamicProperty(`${this.dbName}:${nextIndex}`) !== undefined) {
-          mc.world.setDynamicProperty(`${this.dbName}:${nextIndex}`, undefined); // Delete
-          nextIndex++;
-        }
-      };
+      let nextIndex = chunks;
+      while (mc.world.getDynamicProperty(`${this.dbName}:${nextIndex}`) !== undefined) {
+        mc.world.setDynamicProperty(`${this.dbName}:${nextIndex}`, undefined); // Delete
+        nextIndex++;
+      }
 
-      writeShards();
-      cleanupOldChunks();
       mc.world.setDynamicProperty(`${this.dbName}:meta`, chunks);
       return 'saved';
     } catch (error) {
-      let rolledBack = false;
-      // Restore previous valid snapshot only if backup completed before any writes began
-      if (backupCompleted) {
-        try {
-          if (previousMeta !== undefined) {
-            mc.world.setDynamicProperty(`${this.dbName}:meta`, previousMeta);
-            for (let i = 0; i < backupShards.length; i++) {
-              mc.world.setDynamicProperty(`${this.dbName}:${i}`, backupShards[i]);
-            }
-            // Remove any orphaned shard indices written by the failed save
-            let cleanupIdx = backupShards.length;
-            while (mc.world.getDynamicProperty(`${this.dbName}:${cleanupIdx}`) !== undefined) {
-              mc.world.setDynamicProperty(`${this.dbName}:${cleanupIdx}`, undefined);
-              cleanupIdx++;
-            }
-          } else {
-            mc.world.setDynamicProperty(`${this.dbName}:meta`, undefined);
-            let cleanupIdx = 0;
-            while (mc.world.getDynamicProperty(`${this.dbName}:${cleanupIdx}`) !== undefined) {
-              mc.world.setDynamicProperty(`${this.dbName}:${cleanupIdx}`, undefined);
-              cleanupIdx++;
-            }
-          }
-          rolledBack = true;
-        } catch {
-          // Rollback failed; storage may still contain partial writes
-        }
-      }
+      const rolledBack = backupCompleted ? this.restoreBackup(previousMeta, backupShards) : false;
 
       const msg = String(error);
       if (!msg.includes('cannot be used in early execution')) {
@@ -180,6 +185,9 @@ export class StorageManager {
 
   /** Generator version of save for use with mc.system.runJob to avoid lag spikes with large data. */
   *saveJob<T>(data: T): Generator<void, void, void> {
+    let previousMeta: string | number | boolean | mc.Vector3 | undefined;
+    let backupShards: (string | undefined)[] = [];
+    let backupCompleted = false;
     try {
       const jsonString = JSON.stringify(data);
       yield; // Yield after stringify (heavy op)
@@ -187,16 +195,15 @@ export class StorageManager {
       const shardPayloads = sliceByUtf8Bytes(jsonString, chunkSize);
       const chunks = shardPayloads.length;
 
+      ({ previousMeta, backupShards } = this.readBackup());
+      backupCompleted = true;
+
       for (let i = 0; i < chunks; i++) {
         mc.world.setDynamicProperty(`${this.dbName}:${i}`, shardPayloads[i]);
         if (i % 2 === 0) {
           yield;
         } // Yield every 2 chunks
       }
-
-      // Update chunk count only after all shards are written
-      mc.world.setDynamicProperty(`${this.dbName}:meta`, chunks);
-      yield;
 
       // Cleanup old chunks
       let nextIndex = chunks;
@@ -207,7 +214,13 @@ export class StorageManager {
           yield;
         }
       }
+
+      // Update chunk count only after all shards and old-chunk cleanups succeed
+      mc.world.setDynamicProperty(`${this.dbName}:meta`, chunks);
     } catch (error) {
+      if (backupCompleted) {
+        this.restoreBackup(previousMeta, backupShards);
+      }
       const msg = String(error);
       if (!msg.includes('cannot be used in early execution')) {
         errorLog(`[StorageManager] Failed to saveJob ${this.dbName}`, error);

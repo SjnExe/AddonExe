@@ -5,20 +5,17 @@ import { initializePlayerCache } from '@core/data/playerCache.js';
 import { cleanupPlayerDataManager } from '@core/data/playerDataManager.js';
 import { cleanupEventManager, initializeEventManager } from '@core/events/eventManager.js';
 import * as rankManager from '@core/permissions/rankManager.js';
-import { featureRegistry } from '@core/services/featureRegistry.js';
+import { type FeatureModule, featureRegistry } from '@core/services/featureRegistry.js';
 import { serviceLocator } from '@core/services/serviceLocator.js';
 import { escapeBedrockPercent, reinitializeOnlinePlayers } from '@core/utils/index.js';
 import { errorLog, infoLog, setLogLevel } from '@core/utils/logger.js';
 import { cleanupTimers } from '@core/utils/timerManager.js';
 import { loadCommands } from '@features/commandIndex.js';
-import { cleanupLeaderboardManager } from '@features/economy/leaderboard.js';
-import { cleanup as cleanupFloatingText } from '@features/essentials/floatingText/manager.js';
-import { cleanupSpawnProtection } from '@features/essentials/protection/spawnProtection.js';
-import * as sidebarManager from '@features/sidebar/manager.js';
 import { isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 
 const addonVersion = typeof __VERSION__ !== 'undefined' ? __VERSION__ : '0.0.1'; // Current Addon Version
+const loadedFeatureModules: { id: string; module: FeatureModule }[] = [];
 
 // Load Commands immediately to register slash commands during startup
 loadCommands().catch((error: unknown) => {
@@ -81,6 +78,7 @@ function installBedrockPercentChatPatch(): void {
   }
 }
 
+/** Initializes the addon subsystems, loads features in parallel, and initializes them in dependency order. */
 export async function initializeAddon() {
   installBedrockPercentChatPatch();
   infoLog('[AddonExe] Initializing...');
@@ -109,9 +107,22 @@ export async function initializeAddon() {
   await initializeMigration(newVersionStr);
   initializeManagers();
 
-  for (const feature of featureRegistry) {
+  loadedFeatureModules.length = 0;
+  const loadResults = await Promise.allSettled(featureRegistry.map((feature) => feature.load()));
+
+  for (let i = 0; i < featureRegistry.length; i++) {
+    const feature = featureRegistry[i];
+    const result = loadResults[i];
+    if (!feature || !result) {
+      continue;
+    }
+    if (result.status === 'rejected') {
+      errorLog(`[FeatureRegistry] Failed to load feature '${feature.id}': ${String(result.reason)}`);
+      continue;
+    }
+    const module = result.value;
+    loadedFeatureModules.push({ id: feature.id, module });
     try {
-      const module = await feature.load();
       if (module.initialize) {
         await module.initialize(isMigration, feature.subfeatures);
       }
@@ -140,11 +151,19 @@ function cleanupAddon() {
   } catch (error) {
     errorLog('[AddonExe] Failed to save data during cleanup:', error);
   }
-  cleanupSpawnProtection();
-  cleanupFloatingText();
+  for (let i = loadedFeatureModules.length - 1; i >= 0; i--) {
+    const entry = loadedFeatureModules[i];
+    if (!entry) {
+      continue;
+    }
+    try {
+      entry.module.cleanup?.();
+    } catch (error) {
+      errorLog(`[FeatureRegistry] Failed to clean up feature '${entry.id}': ${String(error)}`);
+    }
+  }
+  loadedFeatureModules.length = 0;
   cleanupPlayerDataManager();
-  sidebarManager.cleanup();
-  cleanupLeaderboardManager();
   cleanupEventManager();
   serviceLocator.clearServices();
   cleanupTimers();

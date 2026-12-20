@@ -2,6 +2,7 @@ import * as mc from '@minecraft/server';
 
 const playerCache = new Map<string, mc.Player>();
 const playerNameCache = new Map<string, mc.Player>();
+const playerNameToId = new Map<string, string>();
 const playerIdToName = new Map<string, string>();
 let cachedPlayerList: mc.Player[] = [];
 
@@ -16,6 +17,7 @@ export function initializePlayerCache(): void {
   // Clear cache first to ensure no stale data on re-init
   playerCache.clear();
   playerNameCache.clear();
+  playerNameToId.clear();
   playerIdToName.clear();
   for (const player of mc.world.getAllPlayers?.() ?? []) {
     if (player.isValid !== false) {
@@ -26,6 +28,7 @@ export function initializePlayerCache(): void {
         playerCache.set(id, player);
         if (lowerName) {
           playerNameCache.set(lowerName, player);
+          playerNameToId.set(lowerName, id);
           playerIdToName.set(id, lowerName);
         }
       } catch {
@@ -53,6 +56,7 @@ export function initializePlayerCache(): void {
 export function clearPlayerCache(): void {
   playerCache.clear();
   playerNameCache.clear();
+  playerNameToId.clear();
   playerIdToName.clear();
   cachedPlayerList = [];
 }
@@ -88,10 +92,12 @@ export function addPlayerToCache(player: mc.Player): void {
     const previousLowerName = playerIdToName.get(id);
     if (previousLowerName && previousLowerName !== lowerName) {
       playerNameCache.delete(previousLowerName);
+      playerNameToId.delete(previousLowerName);
     }
     playerCache.set(id, player);
     if (lowerName) {
       playerNameCache.set(lowerName, player);
+      playerNameToId.set(lowerName, id);
       playerIdToName.set(id, lowerName);
     }
     refreshCachedPlayerList();
@@ -109,6 +115,7 @@ export function removePlayerFromCache(playerId: string): void {
   const lowerName = playerIdToName.get(playerId);
   if (lowerName) {
     playerNameCache.delete(lowerName);
+    playerNameToId.delete(lowerName);
     playerIdToName.delete(playerId);
   }
   playerCache.delete(playerId);
@@ -146,11 +153,11 @@ export function findPlayerByName(name: string): mc.Player | undefined {
     return undefined;
   }
   if (player.isValid === false) {
-    for (const [id, cached] of playerCache) {
-      if (cached === player) {
-        removePlayerFromCache(id);
-        break;
-      }
+    const id = playerNameToId.get(lower);
+    if (id !== undefined) {
+      removePlayerFromCache(id);
+    } else {
+      playerNameCache.delete(lower);
     }
     return undefined;
   }
