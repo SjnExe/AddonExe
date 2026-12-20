@@ -4,6 +4,7 @@ import { initializeMigration } from '@core/data/migrationManager.js';
 import { initializePlayerCache } from '@core/data/playerCache.js';
 import { cleanupPlayerDataManager } from '@core/data/playerDataManager.js';
 import { cleanupEventManager, initializeEventManager } from '@core/events/eventManager.js';
+import { clearPlayerLeaveHandlers } from '@core/events/playerLeave.js';
 import * as rankManager from '@core/permissions/rankManager.js';
 import { type FeatureModule, featureRegistry } from '@core/services/featureRegistry.js';
 import { serviceLocator } from '@core/services/serviceLocator.js';
@@ -164,6 +165,7 @@ function cleanupAddon() {
   }
   loadedFeatureModules.length = 0;
   cleanupPlayerDataManager();
+  clearPlayerLeaveHandlers();
   cleanupEventManager();
   serviceLocator.clearServices();
   cleanupTimers();

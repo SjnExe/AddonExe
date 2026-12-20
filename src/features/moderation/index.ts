@@ -1,11 +1,15 @@
+import * as playerCache from '@core/data/playerCache.js';
+import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
+import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { serviceLocator } from '@core/services/serviceLocator.js';
 import { initializeItemBlacklist } from '@features/moderation/blacklist/manager.js';
 import { getAvailableDates, getChatLogs, initializeChatLogger } from '@features/moderation/chatLog.js';
+import { setStaffChatState } from '@features/moderation/commands/staffchat.js';
 import { loadMaintenanceState } from '@features/moderation/maintenanceManager.js';
 import { initializePunishmentManager, loadPunishments } from '@features/moderation/punishmentManager.js';
 import { loadReports } from '@features/moderation/reportManager.js';
 import { initializeStaffInventoryListener } from '@features/moderation/staffInv/manager.js';
-import { initializeWatchManager } from '@features/moderation/watchManager.js';
+import { initializeWatchManager, isWatched } from '@features/moderation/watchManager.js';
 
 /** Initializes moderation subsystem services, listeners, and background scanners. */
 export async function initialize() {
@@ -17,6 +21,17 @@ export async function initialize() {
   initializeWatchManager();
   initializeStaffInventoryListener();
   initializeItemBlacklist();
+
+  registerPlayerLeaveHandler((playerId, playerName) => {
+    setStaffChatState(playerId, false);
+    if (isWatched(playerId)) {
+      for (const staff of playerCache.getAllPlayersFromCache()) {
+        if (staff.isValid && hasPermission(staff, 'group.mod')) {
+          staff.sendMessage(`§6[Watchlist] §e${playerName}§r §7left the server.§r`);
+        }
+      }
+    }
+  });
 
   serviceLocator.registerService('moderation.chatLogs', {
     getAvailableDates,

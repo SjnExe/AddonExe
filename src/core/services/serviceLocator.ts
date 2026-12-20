@@ -1,5 +1,6 @@
 import type * as mc from '@minecraft/server';
 
+/** Typed contract mapping registered service identifiers to their runtime interfaces. */
 export interface ServiceMap {
   'anticheat.logs': {
     addPunishmentLog: (playerName: string, type: string, reason: string, adminName: string, duration?: string) => void;
@@ -7,6 +8,7 @@ export interface ServiceMap {
   };
   'economy.leaderboard': {
     getLeaderboard: () => { playerId: string; name: string; balance: number }[];
+    updateAndSaveLeaderboard?: (playerId: string, playerName: string, balance: number) => void;
   };
   'moderation.chatLogs': {
     getAvailableDates: () => string[];

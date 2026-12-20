@@ -1,4 +1,7 @@
+import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
+import { clearPlayerAfkState } from '@features/essentials/afk/manager.js';
 import { initializeChunky } from '@features/essentials/chunky/manager.js';
+import { handleCombatPlayerLeave } from '@features/essentials/combat/manager.js';
 import { restartAnnouncer } from '@features/essentials/commands/announcement.js';
 import {
   cleanup as cleanupFloatingText,
@@ -9,8 +12,9 @@ import { initializeLagSweeper } from '@features/essentials/lagSweeper.js';
 import { initializeContainerLocks } from '@features/essentials/protection/containerLockManager.js';
 import { initializeLandClaim } from '@features/essentials/protection/landclaim/manager.js';
 import { cleanupSpawnProtection, initializeSpawnProtection } from '@features/essentials/protection/spawnProtection.js';
+import { clearZoneSelection } from '@features/essentials/protection/zoneSelectionManager.js';
 import { initializeSurvivalQoL } from '@features/essentials/survival/index.js';
-import { initializeWorldBorder } from '@features/essentials/worldBorder/manager.js';
+import { clearPlayerSafeBorderPosition, initializeWorldBorder } from '@features/essentials/worldBorder/manager.js';
 
 /**
  * Initializes world, survival, protection, and essentials systems and registers dynamic configuration resets.
@@ -28,6 +32,13 @@ export async function initialize(_isMigration: boolean) {
   initializeSurvivalQoL();
   initializeLagSweeper();
   restartAnnouncer();
+
+  registerPlayerLeaveHandler((playerId, playerName) => {
+    clearPlayerAfkState(playerId);
+    handleCombatPlayerLeave(playerId, playerName);
+    clearPlayerSafeBorderPosition(playerId);
+    clearZoneSelection(playerId);
+  });
 
   // Register configurations
   const { resetWorldProtectionConfig, resetLandClaimConfig, registerConfigReset } =
