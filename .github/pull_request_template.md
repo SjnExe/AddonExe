@@ -32,7 +32,7 @@ title: '<type>(<scope>): <summary>'
 
 ## 🧪 Verification & Automated Validation
 
-- [ ] **Automated Suite:** `bun fmt --changed && bun lint:check && bun test --parallel && bun run build` passes cleanly with 0 errors.
+- [ ] **Automated Suite:** `bun fmt --changed && bun lint && bun check && bun test --parallel && bun run build` passes cleanly with 0 errors.
 
 ---
 

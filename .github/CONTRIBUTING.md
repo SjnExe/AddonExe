@@ -85,7 +85,7 @@ See [AGENTS.md](../AGENTS.md) for full architecture and development specificatio
    - Commit messages must follow Conventional Commits (e.g., `feat(anticheat): ...`, `fix(shop): ...`) with a detailed explanation in the commit body.
 3. **Verify Locally:** Run the automated quality gate before opening a PR:
    ```bash
-   bun fmt --changed && bun lint:check && bun test --parallel && bun run build
+   bun fmt --changed && bun lint && bun check && bun test --parallel && bun run build
    ```
 4. **Submit PR:** Open a PR against `main` using the provided [Pull Request Template](pull_request_template.md).
 
@@ -122,7 +122,7 @@ We welcome contributions developed with the assistance of artificial intelligenc
 
 - **Full Human Authorship & Responsibility:** You are 100% accountable for every line of code you submit. Blindly copying and pasting raw LLM output without understanding it is strictly prohibited. You must be able to explain, defend, and debug your implementation during code review.
 - **Engine Safety & Invariants:** AI tools frequently hallucinate non-existent Bedrock Script APIs or overlook critical engine invariants. Any AI-assisted code must verify entity validity (`.isValid`), import vanilla IDs from `@minecraft/vanilla-data`, inspect `event.brokenBlockPermutation` in `PlayerBreakBlockAfterEvent` handlers, and default player-facing features to `enabled: false`.
-- **Mandatory Local Testing:** AI-generated code must pass the full local test suite (`bun test --parallel`), strict casing/typechecks (`bun lint:check`), and be verified in-game on a live Bedrock world before opening a PR. Untested or speculative AI code will be rejected without review.
+- **Mandatory Local Testing:** AI-generated code must pass the full local test suite (`bun test --parallel`), strict casing/typechecks (`bun lint && bun check`), and be verified in-game on a live Bedrock world before opening a PR. Untested or speculative AI code will be rejected without review.
 - **Automated Bot Reviews:** Pull requests are automatically reviewed by CodeRabbit. Treat automated reviews as actionable feedback, verify findings against Bedrock runtime behavior, and resolve all review comments before requesting merge. Detailed instructions for AI coding agents reside in [AGENTS.md](../AGENTS.md).
 
 ---
@@ -135,7 +135,7 @@ Concluding any feature, refactor, or bugfix requires **2 consecutive zero-issue 
    Develop in a dedicated feature branch or isolated worktree with no unrelated modifications. Stage only your task-relevant modifications and newly created files (`git add <files>`) or specific hunks (`git add -p`). If unrelated working-tree modifications or untracked files exist, stash them (`git stash push --keep-index -u`) before running the validation suite so tests run against the exact intended commit snapshot without interference from uncommitted or untracked files:
 
    ```bash
-   bun fmt --changed && bun lint:check && bun test --parallel && bun run build
+   bun fmt --changed && bun lint && bun check && bun test --parallel && bun run build
    ```
 
    If `bun fmt --changed` formatted any task files, re-stage only the formatted task changes (`git add <files>` or `git add -p`) so the staged snapshot matches the tested working tree. If you stashed unrelated changes before validation, restore them (`git stash pop`) after committing your changes, and resolve any conflicts.
