@@ -53,7 +53,7 @@ Concluding any feature, refactor, or bugfix requires **2 consecutive zero-issue 
 1. **Isolate & Stage Intended Changes:** Develop in a dedicated feature branch or isolated worktree with zero unrelated working-tree modifications. Stage task-relevant files and newly created modules (`git add <files>`) or specific hunks (`git add -p`). If unrelated working-tree modifications or untracked files exist, stash them (`git stash push --keep-index -u`) before running validation so tests execute strictly against the intended commit snapshot without interference from untracked files.
 2. **Execute Validation Suite:**
    ```bash
-   bun fmt --changed && bun lint:check && bun test --parallel && bun run build
+   bun fmt --changed && bun lint && bun check && bun test --parallel && bun run build
    ```
 3. **Re-Stage Formatter Edits & Restore Stash:** If `bun fmt --changed` adjusted any task files, re-stage only the formatted task changes (`git add <files>` or `git add -p`). Verify `git status --short` shows no unstaged discrepancies across the intended commit files before concluding Stage 1. Once the validated commit is created, restore any stashed unrelated work (`git stash pop`) and report any conflicts to the user.
 
