@@ -5,6 +5,7 @@ import { serviceLocator } from '@core/services/serviceLocator.js';
 import { initializeItemBlacklist } from '@features/moderation/blacklist/manager.js';
 import { getAvailableDates, getChatLogs, initializeChatLogger } from '@features/moderation/chatLog.js';
 import { setStaffChatState } from '@features/moderation/commands/staffchat.js';
+import { cleanupJailManager, initializeJailManager, loadJailState } from '@features/moderation/jailManager.js';
 import { loadMaintenanceState } from '@features/moderation/maintenanceManager.js';
 import { initializePunishmentManager, loadPunishments } from '@features/moderation/punishmentManager.js';
 import { loadReports } from '@features/moderation/reportManager.js';
@@ -14,6 +15,8 @@ import { initializeWatchManager, isWatched } from '@features/moderation/watchMan
 /** Initializes moderation subsystem services, listeners, and background scanners. */
 export async function initialize() {
   loadMaintenanceState();
+  loadJailState();
+  initializeJailManager();
   loadPunishments();
   initializePunishmentManager();
   loadReports();
@@ -43,4 +46,9 @@ export async function initialize() {
     reset: resetItemBlacklistConfig,
     message: 'The item blacklist configuration section has been reset to default.',
   });
+}
+
+/** Releases moderation subsystem intervals during addon shutdown. */
+export function cleanup(): void {
+  cleanupJailManager();
 }

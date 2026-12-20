@@ -54,6 +54,8 @@ export const permissionGroups: Record<string, string[]> = {
     'cmd.warn.mod',
     'cmd.freeze.mod',
     'cmd.unfreeze.mod',
+    'cmd.jail.mod',
+    'cmd.unjail.mod',
     'cmd.staffchat.mod',
     'cmd.watch.mod',
     'cmd.listwatched.mod',
