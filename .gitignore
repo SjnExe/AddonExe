@@ -13,8 +13,7 @@ build_meta.env
 /packs/behavior/manifest.json
 /packs/resource/manifest.json
 
-# Tool Reports (scripts/lint/oxlint.ts & mct validate)
-oxlint_report.json
+# Tool Reports (mct validate)
 validation_report/
 bundle-meta.md
 

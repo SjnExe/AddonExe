@@ -29,6 +29,12 @@ quoteProps = "as-needed"
 trailingComma = "all"
 printWidth = 120
 endOfLine = "lf"
+arrowParens = "always"
+bracketSpacing = true
+objectWrap = "preserve"
+insertFinalNewline = true
+proseWrap = "preserve"
+embeddedLanguageFormatting = "auto"
 sortImports = true
 sortPackageJson = true
 jsdoc = true
@@ -36,3 +42,92 @@ jsdoc = true
 [[fmt.overrides]]
 files = ["packs/**/*.json"]
 options = { printWidth = 120, tabWidth = 2 }
+
+[lint]
+plugins = ["./scripts/lint/minecraftPlugin.ts"]
+typeAware = true
+reportUnusedDisableDirectives = "error"
+maxWarnings = 0
+ignorePatterns = [
+  "node_modules/",
+  "dist/",
+  "package-lock.json",
+  ".git/",
+  "packs/resource/font/",
+  ".github/",
+  "docs/",
+  "package.json",
+  "packs/**",
+]
+
+[lint.rules]
+"unicorn/*" = "off"
+"oxc/*" = "off"
+"minecraft/camel-case-filename" = "error"
+"minecraft/no-snake-case-decl" = "error"
+"minecraft/no-run-command-async" = "error"
+"minecraft/no-unnecessary-command" = "error"
+"minecraft/no-magic-minecraft-string" = "error"
+"eqeqeq" = "error"
+"no-var" = "error"
+"curly" = "error"
+"no-console" = "warn"
+"no-debugger" = "error"
+"no-eval" = "error"
+"no-constant-condition" = "warn"
+"no-unused-vars" = "off"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-shadow" = "error"
+"@typescript-eslint/no-unused-vars" = ["error", { args = "all", argsIgnorePattern = "^_", varsIgnorePattern = "^_" }]
+"@typescript-eslint/ban-ts-comment" = [
+  "error",
+  { "ts-ignore" = "allow-with-description", "ts-nocheck" = true, "ts-check" = false },
+]
+"no-self-compare" = "error"
+"no-template-curly-in-string" = "error"
+"no-unreachable" = "error"
+"no-unsafe-negation" = "error"
+"no-loss-of-precision" = "error"
+"valid-typeof" = "error"
+"@typescript-eslint/no-non-null-asserted-optional-chain" = "error"
+"@typescript-eslint/no-extra-non-null-assertion" = "error"
+"@typescript-eslint/no-unsafe-enum-comparison" = "off"
+"@typescript-eslint/no-unnecessary-type-assertion" = "off"
+
+[[lint.overrides]]
+files = ["scripts/**/*.{js,ts}"]
+[lint.overrides.rules]
+"no-console" = "off"
+"no-shadow" = "off"
+"@typescript-eslint/no-shadow" = "off"
+"@typescript-eslint/no-explicit-any" = "off"
+"@typescript-eslint/no-unsafe-assignment" = "off"
+"@typescript-eslint/no-unsafe-member-access" = "off"
+"@typescript-eslint/no-unsafe-call" = "off"
+"@typescript-eslint/no-unsafe-argument" = "off"
+"@typescript-eslint/no-unsafe-return" = "off"
+
+[[lint.overrides]]
+files = ["src/core/utils/logger.ts"]
+[lint.overrides.rules]
+"no-console" = "off"
+
+[[lint.overrides]]
+files = ["src/**/__tests__/**/*.ts", "scripts/**/__tests__/**/*.ts"]
+[lint.overrides.rules]
+"@typescript-eslint/no-explicit-any" = "off"
+"no-console" = "off"
+"@typescript-eslint/no-unused-vars" = "off"
+"@typescript-eslint/no-unsafe-assignment" = "off"
+"@typescript-eslint/no-unsafe-member-access" = "off"
+"@typescript-eslint/no-unsafe-call" = "off"
+"@typescript-eslint/no-unsafe-argument" = "off"
+"@typescript-eslint/no-unsafe-return" = "off"
+"@typescript-eslint/unbound-method" = "off"
+"@typescript-eslint/require-await" = "off"
+"@typescript-eslint/no-floating-promises" = "off"
+"@typescript-eslint/no-misused-promises" = "off"
+"@typescript-eslint/no-redundant-type-constituents" = "off"
+"@typescript-eslint/await-thenable" = "off"
+"@typescript-eslint/restrict-template-expressions" = "off"
+"@typescript-eslint/no-base-to-string" = "off"
