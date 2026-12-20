@@ -114,7 +114,13 @@ export function initializeEventManager() {
   }
   registerEvent(mc.world.afterEvents.playerLeave, handlePlayerLeave, 'playerLeave');
   registerEvent(mc.world.afterEvents.playerDimensionChange, handlePlayerDimensionChange, 'playerDimensionChange');
-  registerEvent(mc.world.afterEvents.itemUse, handleItemUse, 'itemUse');
+  registerEvent(
+    mc.world.afterEvents.itemUse,
+    (event) => {
+      void handleItemUse(event);
+    },
+    'itemUse',
+  );
   registerEvent(mc.world.afterEvents.entityDie, handleEntityDie, 'entityDie');
   registerEvent(mc.system.afterEvents.scriptEventReceive, handleScriptEventReceive, 'scriptEventReceive', {
     namespaces: ['exe'],

@@ -186,7 +186,7 @@ export async function showConfigSystemPanel(
   }
 
   debugLog(
-    `[UI Config] Loading config for system: ${systemId} from source: ${defaultSource} | Page: ${context.page ?? 1}`,
+    `[UI Config] Loading config for system: ${systemId} from source: ${defaultSource} | Page: ${typeof context.page === 'number' ? context.page : 1}`,
   );
   const modal = new CustomFormBuilder<Record<string, unknown>>(schema.title).submitButton('Save Settings');
   const validSettings: SettingSchema[] = [];
@@ -394,7 +394,7 @@ export async function showConfigImportPanel(player: mc.Player): Promise<void> {
 
   if (isNonEmptyString(res.json)) {
     try {
-      const parsed = JSON.parse(res.json);
+      const parsed: unknown = JSON.parse(res.json);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         player.sendMessage('§4Invalid JSON format: expected a configuration object.');
         await showConfigTransferPanel(player);

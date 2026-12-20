@@ -51,11 +51,13 @@ export function _resetPercentPatchForTest(): void {
 }
 
 function installBedrockPercentChatPatch(): void {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- feature-detecting mock on world.sendMessage
   if (percentPatchApplied || 'mockImplementation' in mc.world.sendMessage) {
     return;
   }
   percentPatchApplied = true;
   try {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- intentionally saving original prototype method for monkey-patch
     const origPlayerSend = mc.Player.prototype.sendMessage;
     if (typeof origPlayerSend === 'function') {
       mc.Player.prototype.sendMessage = function (message: Parameters<typeof origPlayerSend>[0]) {

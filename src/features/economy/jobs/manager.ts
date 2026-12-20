@@ -154,9 +154,9 @@ function scheduleXpSave(): void {
 /** Loads player job assignments and XP from dynamic properties. */
 export function loadJobs(): void {
   const loaded = storage.load<[string, JobId][]>();
-  playerJobs = loaded ? new Map(loaded) : new Map();
+  playerJobs = loaded ? new Map<string, JobId>(loaded) : new Map<string, JobId>();
   const loadedXp = xpStorage.load<[string, number][]>();
-  playerJobXp = loadedXp ? new Map(loadedXp) : new Map();
+  playerJobXp = loadedXp ? new Map<string, number>(loadedXp) : new Map<string, number>();
   debugLog(`[Jobs] Loaded ${playerJobs.size} player job assignments.`);
 }
 
@@ -282,7 +282,7 @@ function handleJobEntityDie(event: mc.EntityDieAfterEvent): void {
   if (playerJobs.get(killer.id) !== 'hunter') {
     return;
   }
-  let isMobEntity = false;
+  let isMobEntity: boolean;
   try {
     const typeFam = event.deadEntity.getComponent(EntityComponentTypes.TypeFamily);
     isMobEntity = Boolean(
@@ -330,7 +330,7 @@ export async function showJobsPanel(player: mc.Player): Promise<void> {
 
   for (const def of jobDefs) {
     const activeTag = current === def.id ? ' §a[Active]' : '';
-    form.button(`${def.label}${activeTag}\n§7+${formatCurrency(def.reward)} per action`, def.icon, async () => {
+    form.button(`${def.label}${activeTag}\n§7+${formatCurrency(def.reward)} per action`, def.icon, () => {
       if (!player.isValid) {
         return;
       }
@@ -343,7 +343,7 @@ export async function showJobsPanel(player: mc.Player): Promise<void> {
   }
 
   if (current) {
-    form.button('§cLeave Current Job', 'textures/ui/cancel', async () => {
+    form.button('§cLeave Current Job', 'textures/ui/cancel', () => {
       if (!player.isValid) {
         return;
       }

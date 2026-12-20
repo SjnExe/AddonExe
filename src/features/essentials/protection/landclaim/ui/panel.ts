@@ -163,7 +163,7 @@ export async function showLandClaimPanel(player: mc.Player, context?: Record<str
     });
   }
 
-  form.button('Show Chunk Boundaries', 'textures/ui/magnifyingGlass', async () => {
+  form.button('Show Chunk Boundaries', 'textures/ui/magnifyingGlass', () => {
     if (!player.isValid) {
       return;
     }

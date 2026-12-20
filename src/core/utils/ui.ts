@@ -66,7 +66,7 @@ export function sleepTicks(ticks = 1): Promise<void> {
     if (typeof mc.system?.runTimeout === 'function') {
       mc.system.runTimeout(resolve, safeTicks);
     } else {
-      Promise.resolve().then(resolve);
+      void Promise.resolve().then(resolve);
     }
   });
 }

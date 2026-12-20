@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { Dimension, ItemStack, Player } from '@core/__tests__/__mocks__/minecraftMock.js';
 import * as configurations from '@core/config/configurations.js';
 import * as playerDataManager from '@core/data/playerDataManager.js';
-import * as claimService from '@core/events/protectionService.js';
 import * as permissionEngine from '@core/permissions/permissionEngine.js';
 import * as featureManager from '@core/services/featureManager.js';
 import {
@@ -16,6 +15,7 @@ import bottleCommand from '@features/economy/commands/bottle.js';
 import sellCommand from '@features/economy/commands/sell.js';
 import { getPlayerJob, setPlayerJob } from '@features/economy/jobs/manager.js';
 import * as shopManager from '@features/economy/shop/manager.js';
+import * as claimService from '@features/essentials/protection/landclaim/manager.js';
 import { MinecraftBlockTypes, MinecraftDimensionTypes, MinecraftItemTypes } from '@minecraft/vanilla-data';
 
 function attachMockInventory(player: any): any {

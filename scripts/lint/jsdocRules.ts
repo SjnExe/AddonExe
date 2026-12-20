@@ -102,36 +102,38 @@ export function resolveMergeBase(cwd?: string): string | null {
  *
  * @returns Array of repository-relative file paths.
  */
-export async function getChangedFiles(): Promise<string[]> {
-  const discovered = new Set<string>();
-  const base = resolveMergeBase();
+export function getChangedFiles(): Promise<string[]> {
+  return Promise.resolve().then(() => {
+    const discovered = new Set<string>();
+    const base = resolveMergeBase();
 
-  const diffArgs = base ? ['git', 'diff', '--name-only', base] : ['git', 'show', '--name-only', '--format=', 'HEAD'];
-  const diffRes = Bun.spawnSync(diffArgs);
-  if (diffRes.exitCode === 0) {
-    for (const f of diffRes.stdout.toString().split('\n')) {
-      const trimmed = f.trim();
-      if (trimmed) {
-        discovered.add(trimmed);
+    const diffArgs = base ? ['git', 'diff', '--name-only', base] : ['git', 'show', '--name-only', '--format=', 'HEAD'];
+    const diffRes = Bun.spawnSync(diffArgs);
+    if (diffRes.exitCode === 0) {
+      for (const f of diffRes.stdout.toString().split('\n')) {
+        const trimmed = f.trim();
+        if (trimmed) {
+          discovered.add(trimmed);
+        }
       }
     }
-  }
 
-  const statusRes = Bun.spawnSync(['git', 'status', '--porcelain', '-uall']);
-  if (statusRes.exitCode === 0) {
-    for (const line of statusRes.stdout.toString().split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed) {
-        continue;
-      }
-      const filePath = trimmed.replace(/^[A-Z?!\s]+\s+/, '').trim();
-      if (filePath) {
-        discovered.add(filePath);
+    const statusRes = Bun.spawnSync(['git', 'status', '--porcelain', '-uall']);
+    if (statusRes.exitCode === 0) {
+      for (const line of statusRes.stdout.toString().split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          continue;
+        }
+        const filePath = trimmed.replace(/^[A-Z?!\s]+\s+/, '').trim();
+        if (filePath) {
+          discovered.add(filePath);
+        }
       }
     }
-  }
 
-  return Array.from(discovered);
+    return Array.from(discovered);
+  });
 }
 
 /**
@@ -328,8 +330,8 @@ function findDeclarationEnd(
   let arrowOffset = -1;
   let angleDepth = 0;
 
-  let inSingleQuote = false;
-  let inDoubleQuote = false;
+  let inSingleQuote: boolean;
+  let inDoubleQuote: boolean;
   let inTemplate = false;
   let inBlockComment = false;
 

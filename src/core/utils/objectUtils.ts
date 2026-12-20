@@ -162,7 +162,7 @@ export function deepClone<T>(obj: T, hash?: WeakMap<object, unknown>): T {
   const seen = hash ?? new WeakMap<object, unknown>();
 
   if (Array.isArray(obj)) {
-    const arr = new Array(obj.length);
+    const arr: unknown[] = new Array(obj.length);
     seen.set(obj, arr);
     for (let i = 0; i < obj.length; i++) {
       arr[i] = deepClone(obj[i], seen);

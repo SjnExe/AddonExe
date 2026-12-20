@@ -156,7 +156,7 @@ export function placeBounty(
     return { success: false, message: 'Could not find your data.' };
   }
 
-  let bountyCfg = economyMainDefaults.bounties;
+  let bountyCfg: typeof economyMainDefaults.bounties;
   try {
     bountyCfg = getConfig().bounties ?? economyMainDefaults.bounties;
   } catch {
@@ -171,7 +171,7 @@ export function placeBounty(
         }).tax
       : 0;
 
-  let minBalance = 0;
+  let minBalance: number;
   try {
     minBalance = Math.max(0, Number(getEconomyConfig().minBalance ?? 0));
   } catch {

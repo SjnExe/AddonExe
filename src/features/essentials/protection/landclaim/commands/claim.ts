@@ -52,9 +52,7 @@ const claimCommand: CustomCommand = {
       return;
     }
 
-    const action = String(args.action ?? '')
-      .trim()
-      .toLowerCase();
+    const action = (typeof args.action === 'string' ? args.action : '').trim().toLowerCase();
     const argument = typeof args.argument === 'string' ? args.argument.trim() : '';
 
     if (!action || action === 'panel' || action === 'menu') {

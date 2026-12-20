@@ -457,7 +457,7 @@ export function handleVeinMiner(
   }
 
   // Calculate loot drops with Silk Touch and Fortune support
-  let dropItemId = targetTypeId;
+  let dropItemId: string;
   let totalDropAmount = 0;
   let totalExperience = 0;
 

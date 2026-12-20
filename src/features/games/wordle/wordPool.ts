@@ -892,7 +892,7 @@ function decodeWordPool(): string {
   }
   const raw = decodeBase64(encodedWordPool5);
   const wordCount = raw.length / 3;
-  const chars: string[] = new Array(wordCount * 5);
+  const chars: string[] = Array.from({ length: wordCount * 5 });
   for (let i = 0; i < wordCount; i++) {
     let n = (raw.charCodeAt(i * 3) << 16) | (raw.charCodeAt(i * 3 + 1) << 8) | raw.charCodeAt(i * 3 + 2);
     for (let j = 4; j >= 0; j--) {

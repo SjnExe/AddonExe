@@ -331,10 +331,10 @@ describe('New AntiCheat Checks & Lag Safety', () => {
     attacker.getPing = () => 20;
 
     // 1. Tall Enderman at horizontal distance 3.8, feet at 63.0 (within 4.5 + 0.35 reach when clamped to hitbox!)
-    let rayBlock: { isAir: boolean; typeId: string } | undefined;
+    const rayState: { block?: { isAir: boolean; typeId: string } } = {};
     Object.defineProperty(attacker, 'dimension', {
       value: {
-        getBlockFromRay: () => (rayBlock ? { block: rayBlock } : undefined),
+        getBlockFromRay: () => (rayState.block ? { block: rayState.block } : undefined),
       },
       writable: true,
     });
@@ -352,7 +352,7 @@ describe('New AntiCheat Checks & Lag Safety', () => {
     expect(flagSpy).not.toHaveBeenCalled();
 
     // 2. Solid stone wall between attacker and target -> flags Wall Hit on 3rd hit
-    rayBlock = { isAir: false, typeId: MinecraftBlockTypes.Stone };
+    rayState.block = { isAir: false, typeId: MinecraftBlockTypes.Stone };
     for (let i = 0; i < 3; i++) {
       handleEntityHit({ damagingEntity: attacker, hitEntity: enderman } as unknown as mc.EntityHitEntityAfterEvent);
     }
