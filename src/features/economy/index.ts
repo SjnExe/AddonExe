@@ -1,11 +1,18 @@
+import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
 import { serviceLocator } from '@core/services/serviceLocator.js';
 import { loadBounties } from '@features/economy/bounty/manager.js';
 import { loadChestShops } from '@features/economy/chestShop/manager.js';
 import { initializeJobs } from '@features/economy/jobs/manager.js';
-import { cleanupLeaderboardManager, getLeaderboard } from '@features/economy/leaderboard.js';
+import {
+  cleanupLeaderboardManager,
+  getLeaderboard,
+  initializeLeaderboard,
+  updateAndSaveLeaderboard,
+} from '@features/economy/leaderboard.js';
 import { loadLedger } from '@features/economy/ledger/manager.js';
 import { initializeBuyOrders } from '@features/economy/orders/manager.js';
-import { initializePlaytimeRewards } from '@features/economy/playtime/manager.js';
+import { clearPlayerPlaytimeState, initializePlaytimeRewards } from '@features/economy/playtime/manager.js';
+import { clearPlayerTradeOffers } from '@features/economy/trade/manager.js';
 import { initializeVouchers } from '@features/economy/vouchers/manager.js';
 
 /**
@@ -20,10 +27,16 @@ export async function initialize(_isMigration: boolean) {
   initializeJobs();
   loadLedger();
   initializeBuyOrders();
+  initializeLeaderboard();
   initializeVouchers();
   initializePlaytimeRewards();
+  registerPlayerLeaveHandler((playerId) => {
+    clearPlayerPlaytimeState(playerId);
+    clearPlayerTradeOffers(playerId);
+  });
   serviceLocator.registerService('economy.leaderboard', {
     getLeaderboard,
+    updateAndSaveLeaderboard,
   });
 
   // Register configurations

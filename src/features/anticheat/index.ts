@@ -1,9 +1,13 @@
+import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
 import { serviceLocator } from '@core/services/serviceLocator.js';
+import { clearPlayerCombatState } from '@features/anticheat/combatCheck.js';
 import { showChatFilter } from '@features/anticheat/commands/logs.js';
-import { checkRegistry } from '@features/anticheat/core/checkRegistry.js';
+import { checkRegistry, clearPlayerAntiCheatState } from '@features/anticheat/core/checkRegistry.js';
 import { initializeFlagManager } from '@features/anticheat/flagManager.js';
 import { addPunishmentLog, initializeLogManager } from '@features/anticheat/logManager.js';
-import { initializeXrayDetection } from '@features/anticheat/xray/manager.js';
+import { clearPlayerMiningRateState } from '@features/anticheat/miningCheck.js';
+import { clearPlayerMovementState } from '@features/anticheat/movementCheck.js';
+import { clearPlayerMiningStats, initializeXrayDetection } from '@features/anticheat/xray/manager.js';
 
 // Side-effect imports to register default checks into checkRegistry
 import '@features/anticheat/itemCheck.js';
@@ -28,6 +32,14 @@ export async function initialize(_isMigration: boolean): Promise<void> {
   initializeFlagManager();
   checkRegistry.startAll();
   initializeXrayDetection();
+
+  registerPlayerLeaveHandler((playerId) => {
+    clearPlayerAntiCheatState(playerId);
+    clearPlayerMovementState(playerId);
+    clearPlayerCombatState(playerId);
+    clearPlayerMiningRateState(playerId);
+    clearPlayerMiningStats(playerId);
+  });
 
   serviceLocator.registerService('anticheat.logs', {
     addPunishmentLog,

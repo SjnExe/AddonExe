@@ -11,7 +11,6 @@ import {
 } from '@core/data/playerDataManager.js';
 import { debugLog, errorLog } from '@core/utils/logger.js';
 import { clearTrackedInterval, setTrackedInterval, setTrackedJob } from '@core/utils/timerManager.js';
-import { initializeLeaderboard } from '@features/economy/leaderboard.js';
 import { isDefined } from '@lib/guards.js';
 
 let autoSaveIntervalId: number | undefined;
@@ -138,10 +137,10 @@ export function initializeDataManager() {
   restartAutoSave();
 }
 
+/** Loads persisted core maps, cooldowns, pending escrows, and registered feature data loaders. */
 export function loadPersistentData() {
   loadNameIdMap();
   loadCooldowns();
-  initializeLeaderboard();
   recoverPendingEscrowsOnStartup();
   for (const handler of loadDataHandlers) {
     handler();

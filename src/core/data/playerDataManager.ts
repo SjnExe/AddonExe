@@ -4,9 +4,9 @@ import { SerializedItem, serializeItem } from '@core/data/itemSerializer.js';
 import { findPlayerByName, getAllPlayersFromCache, getPlayerFromCache } from '@core/data/playerCache.js';
 import { StorageManager } from '@core/data/storageManager.js';
 import { hasPermission, invalidatePlayerPermissionCache } from '@core/permissions/permissionEngine.js';
+import { serviceLocator } from '@core/services/serviceLocator.js';
 import { calculateTaxWithPolicy, formatCurrency } from '@core/utils/economy.js';
 import { debugLog, errorLog, infoLog } from '@core/utils/logger.js';
-import { updateAndSaveLeaderboard } from '@features/economy/leaderboard.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 import { EntityComponentTypes } from '@minecraft/server';
@@ -797,6 +797,12 @@ export function deletePlayerHome(playerId: string, homeName: string) {
   });
 }
 
+/**
+ * Sets a player's economy balance within configured bounds and updates the leaderboard service if available.
+ *
+ * @param playerId Unique player identifier.
+ * @param newBalance Target balance value to clamp and persist.
+ */
 export function setPlayerBalance(playerId: string, newBalance: number) {
   const economyConfig = getEconomyConfig();
   const min = economyConfig.minBalance;
@@ -810,7 +816,7 @@ export function setPlayerBalance(playerId: string, newBalance: number) {
     if (economyConfig.logToConsole) {
       infoLog(`[Economy] Set balance for ${pData.name}: ${oldBal} -> ${pData.balance}`);
     }
-    updateAndSaveLeaderboard(playerId, pData.name, pData.balance);
+    serviceLocator.getService('economy.leaderboard')?.updateAndSaveLeaderboard?.(playerId, pData.name, pData.balance);
   });
 }
 
@@ -865,7 +871,7 @@ export function incrementPlayerBalanceWithDelta(
         `[Economy] Updating balance for ${pData.name}. Old: ${safeBal}, Change: ${amount}, Applied: ${appliedDelta}, New: ${pData.balance}`,
       );
     }
-    updateAndSaveLeaderboard(playerId, pData.name, pData.balance);
+    serviceLocator.getService('economy.leaderboard')?.updateAndSaveLeaderboard?.(playerId, pData.name, pData.balance);
   });
 
   return { success: ok, appliedDelta: ok ? appliedDelta : 0 };
@@ -1044,8 +1050,12 @@ export function transfer(
       return { success: false, message: 'Transfer failed: could not save recipient balance.' };
     }
 
-    updateAndSaveLeaderboard(sourcePlayerId, sourceData.name, sourceData.balance);
-    updateAndSaveLeaderboard(targetPlayerId, targetData.name, targetData.balance);
+    serviceLocator
+      .getService('economy.leaderboard')
+      ?.updateAndSaveLeaderboard?.(sourcePlayerId, sourceData.name, sourceData.balance);
+    serviceLocator
+      .getService('economy.leaderboard')
+      ?.updateAndSaveLeaderboard?.(targetPlayerId, targetData.name, targetData.balance);
 
     if (economyConfig.logToConsole) {
       infoLog(
