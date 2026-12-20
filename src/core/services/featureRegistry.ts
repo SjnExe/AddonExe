@@ -1,7 +1,9 @@
 import { feature as isBundleFeature } from 'bun:bundle';
 
+/** Module contract implemented by top-level features loaded by the registry. */
 export interface FeatureModule {
   initialize?: (isMigration: boolean, subfeatures?: Record<string, boolean>) => void | Promise<void>;
+  cleanup?: () => void;
 }
 
 export interface RawFeatureDef {

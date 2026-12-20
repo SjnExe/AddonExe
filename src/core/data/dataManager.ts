@@ -9,11 +9,10 @@ import {
   saveNameIdMap,
   savePlayerData,
 } from '@core/data/playerDataManager.js';
-import { debugLog, errorLog, infoLog } from '@core/utils/logger.js';
+import { debugLog, errorLog } from '@core/utils/logger.js';
 import { clearTrackedInterval, setTrackedInterval, setTrackedJob } from '@core/utils/timerManager.js';
 import { initializeLeaderboard } from '@features/economy/leaderboard.js';
 import { isDefined } from '@lib/guards.js';
-import * as mc from '@minecraft/server';
 
 let autoSaveIntervalId: number | undefined;
 const loadDataHandlers: Array<() => void> = [];
@@ -134,20 +133,9 @@ function* saveAllDataJobWithResult(options: { log?: boolean } = {}): Generator<v
   return anythingWasSaved;
 }
 
-/** Initializes the data manager, including setting up the auto-saver. */
+/** Initializes the data manager, including setting up the auto-saver. Shutdown saves are handled centrally in main.ts. */
 export function initializeDataManager() {
   restartAutoSave();
-
-  // Add a handler to save all data before the script shuts down
-  mc.system.beforeEvents.shutdown.subscribe(() => {
-    infoLog('[DataManager] Shutdown detected. Attempting to save all data...');
-    try {
-      saveAllData({ log: true });
-    } catch (error) {
-      errorLog('[DataManager] Shutdown save failed:', error);
-    }
-    infoLog('[DataManager] Final save attempt complete.');
-  });
 }
 
 export function loadPersistentData() {

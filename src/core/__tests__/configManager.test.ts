@@ -15,7 +15,7 @@ const mockConfigManagerInstance = {
 };
 const mockFactory = mock(() => mockConfigManagerInstance);
 
-const { initializeConfigManager, getConfig, updateConfig, onConfigUpdated } =
+const { initializeConfigManager, getConfig, updateConfig, updateMultipleConfig, reloadConfig, onConfigUpdated } =
   await import('@core/config/configManager.js');
 
 describe('ConfigManager', () => {
@@ -33,6 +33,8 @@ describe('ConfigManager', () => {
     mockConfigManagerInstance.load.mockClear();
     mockConfigManagerInstance.get.mockClear();
     mockConfigManagerInstance.update.mockClear();
+    mockConfigManagerInstance.updateMultiple.mockClear();
+    mockConfigManagerInstance.reload.mockClear();
     mockFactory.mockClear();
     await initializeConfigManager(false);
   });
@@ -69,6 +71,40 @@ describe('ConfigManager', () => {
 
     updateConfig('key', 'value');
     expect(mockConfigManagerInstance.update).toHaveBeenCalledWith('key', 'value');
+    expect(callback).toHaveBeenCalledWith(mockConfig);
+  });
+
+  it('updateMultipleConfig should return false and skip listeners when saving fails', () => {
+    const callback = mock();
+    onConfigUpdated(callback);
+    mockConfigManagerInstance.updateMultiple.mockReturnValueOnce(false);
+
+    const ok = updateMultipleConfig({ a: 1, b: 2 });
+    expect(ok).toBe(false);
+    expect(mockConfigManagerInstance.updateMultiple).toHaveBeenCalledWith({ a: 1, b: 2 });
+    expect(callback).not.toHaveBeenCalled();
+  });
+
+  it('updateMultipleConfig should return true and notify listeners on success', () => {
+    const callback = mock();
+    onConfigUpdated(callback);
+    const mockConfig = { batch: true };
+    mockConfigManagerInstance.get.mockReturnValue(mockConfig);
+    mockConfigManagerInstance.updateMultiple.mockReturnValueOnce(true);
+
+    const ok = updateMultipleConfig({ a: 1 });
+    expect(ok).toBe(true);
+    expect(callback).toHaveBeenCalledWith(mockConfig);
+  });
+
+  it('reloadConfig should notify listeners after reloading', () => {
+    const callback = mock();
+    onConfigUpdated(callback);
+    const mockConfig = { reloaded: true };
+    mockConfigManagerInstance.get.mockReturnValue(mockConfig);
+
+    reloadConfig();
+    expect(mockConfigManagerInstance.reload).toHaveBeenCalledTimes(1);
     expect(callback).toHaveBeenCalledWith(mockConfig);
   });
 });

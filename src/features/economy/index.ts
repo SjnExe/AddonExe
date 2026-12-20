@@ -2,7 +2,7 @@ import { serviceLocator } from '@core/services/serviceLocator.js';
 import { loadBounties } from '@features/economy/bounty/manager.js';
 import { loadChestShops } from '@features/economy/chestShop/manager.js';
 import { initializeJobs } from '@features/economy/jobs/manager.js';
-import { getLeaderboard } from '@features/economy/leaderboard.js';
+import { cleanupLeaderboardManager, getLeaderboard } from '@features/economy/leaderboard.js';
 import { loadLedger } from '@features/economy/ledger/manager.js';
 import { initializeBuyOrders } from '@features/economy/orders/manager.js';
 import { initializePlaytimeRewards } from '@features/economy/playtime/manager.js';
@@ -32,4 +32,9 @@ export async function initialize(_isMigration: boolean) {
     reset: resetEconomyConfig,
     message: 'The economy configuration section has been reset to default.',
   });
+}
+
+/** Releases economy subsystem resources during addon shutdown. */
+export function cleanup(): void {
+  cleanupLeaderboardManager();
 }
