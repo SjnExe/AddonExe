@@ -1,7 +1,14 @@
 import { getConfig } from '@core/config/configManager.js';
 import { getEconomyConfig } from '@core/config/configurations.js';
+import { getLockState, setLockState } from '@core/data/dimensionLock.js';
 import { SerializedItem, serializeItem } from '@core/data/itemSerializer.js';
 import { findPlayerByName, getAllPlayersFromCache, getPlayerFromCache } from '@core/data/playerCache.js';
+import {
+  createDefaultPlayerData,
+  type HomeLocation,
+  type PendingPayment,
+  type PlayerData,
+} from '@core/data/playerDataTypes.js';
 import { StorageManager } from '@core/data/storageManager.js';
 import { hasPermission, invalidatePlayerPermissionCache } from '@core/permissions/permissionEngine.js';
 import { serviceLocator } from '@core/services/serviceLocator.js';
@@ -11,120 +18,24 @@ import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 import { EntityComponentTypes } from '@minecraft/server';
 
+export { getLockState, setLockState };
+export type {
+  FixedDepositEntry,
+  FriendRequest,
+  HomeLocation,
+  PendingInvite,
+  PendingPayment,
+  PlayerBankData,
+  PlayerData,
+  PlayerGameStats,
+} from '@core/data/playerDataTypes.js';
+
 const playerPropertyPrefix = 'exe:player.';
 
 // Sharded keys
 const playerNameIdMapShardPrefix = 'exe:nameIdMap_';
 const playerIdNameMapShardPrefix = 'exe:idNameMap_';
 const mapShardSize = 200; // Entries per shard - reduced to prevent 32KB overflow
-
-export interface HomeLocation {
-  x: number;
-  y: number;
-  z: number;
-  dimensionId: string;
-}
-
-export interface PendingInvite {
-  teamId: number;
-  teamName: string;
-  timestamp: number;
-}
-
-export interface FriendRequest {
-  senderId: string;
-  senderName: string;
-  timestamp: number;
-}
-
-export interface PlayerGameStats {
-  minesweeper?: {
-    wins: number;
-    losses: number;
-    currentStreak: number;
-    bestStreak: number;
-    bestTimes: Partial<Record<'easy' | 'medium' | 'hard', number>>;
-  };
-  ttt?: { wins: number; losses: number; draws: number };
-  rps?: { wins: number; losses: number };
-  wordle?: { wins: number; losses: number };
-  game2048?: { bestScore: number; bestTile: number; wins: number };
-  connect4?: { wins: number; losses: number; draws: number };
-  codebreaker?: { wins: number; losses: number };
-}
-
-export interface FixedDepositEntry {
-  id: string;
-  principal: number;
-  ratePercent: number;
-  createdAt: number;
-  maturesAt: number;
-  planId: string;
-}
-
-export interface PlayerBankData {
-  savingsBalance: number;
-  ambBalance: number;
-  lastCycleAt: number;
-  dailyWithdrawDay: string;
-  dailyWithdrawCount: number;
-  fixedDeposits: FixedDepositEntry[];
-}
-
-/** Represents persistent data and offline snapshots stored per player. */
-export interface PlayerData {
-  name: string;
-  ranks: string[];
-  rankId: string;
-  homes: Record<string, HomeLocation>;
-  balance: number;
-  bank?: PlayerBankData;
-  kitCooldowns: Record<string, number>;
-  xrayNotificationsEnabled: boolean;
-  lastDeathLocation: HomeLocation | undefined;
-  lastLocation: (HomeLocation & { graveId?: string }) | undefined;
-  deathNotificationSent: boolean;
-  tpaRequestsDisabled: boolean;
-  tpaBlockedPlayerIds: string[];
-  gameInvitesDisabled?: boolean;
-  gameInviteBlockedPlayerIds?: string[];
-  announcementsMuted: boolean;
-  wordleNotificationsMuted?: boolean;
-  teamId: number | undefined;
-  teamSettings: { autoTpAccept: boolean };
-  pendingInvites: PendingInvite[];
-  kills: number;
-  deaths: number;
-  killStreak: number;
-  totalPlayTime: number; // Stored in milliseconds
-  sidebarVisible: boolean;
-  sidebarLayout?: 'default' | 'right' | 'left' | 'bottom';
-  mailbox: SerializedItem[];
-  lastDailyClaim: number;
-  dailyStreak: number;
-  claimedPlaytimeMilestones?: string[];
-  starterKitClaimed: boolean;
-  rulesAcceptedVersion?: number;
-  isVanished: boolean;
-  staffInventoryMode?: 'survival' | 'staff';
-  staffAutoSwapInventory?: boolean;
-  friends?: string[];
-  friendRequests?: FriendRequest[];
-  friendSettings?: { autoTpAccept: boolean };
-  gameStats?: PlayerGameStats;
-  offlineInventory?: Record<number, SerializedItem>;
-  offlineEquipment?: Partial<Record<mc.EquipmentSlot, SerializedItem>>;
-  offlineEnderChest?: Record<number, SerializedItem>;
-  pendingInventoryClear?: boolean;
-  pendingEnderChestWipe?: boolean;
-  pendingOfflineInventorySync?: boolean;
-  pendingOfflineEnderChestSync?: boolean;
-  pendingOfflineInventoryModifications?: Record<number, SerializedItem | null>;
-  pendingOfflineEquipmentModifications?: Partial<Record<mc.EquipmentSlot, SerializedItem | null>>;
-  pendingOfflineEnderChestModifications?: Record<number, SerializedItem | null>;
-  recoveredEscrowIds?: string[];
-  needsSave?: boolean;
-}
 
 const activePlayerData = new Map<string, PlayerData>();
 const sessionStartTimes = new Map<string, number>();
@@ -134,45 +45,6 @@ const playerIdNameMap = new Map<string, string>();
 
 /** A flag indicating that the name-to-ID map has changed and needs to be saved. */
 export let isNameIdMapDirty = false;
-
-/** Creates a fresh default PlayerData object with isolated mutable collections. */
-function createDefaultPlayerData(): Omit<PlayerData, 'name'> {
-  return {
-    ranks: ['member'],
-    rankId: 'member',
-    homes: {},
-    balance: 0,
-    kitCooldowns: {},
-    xrayNotificationsEnabled: false,
-    lastDeathLocation: undefined,
-    lastLocation: undefined,
-    deathNotificationSent: true,
-    tpaRequestsDisabled: false,
-    tpaBlockedPlayerIds: [],
-    gameInvitesDisabled: false,
-    gameInviteBlockedPlayerIds: [],
-    announcementsMuted: false,
-    wordleNotificationsMuted: false,
-    teamId: undefined,
-    teamSettings: { autoTpAccept: false },
-    pendingInvites: [],
-    kills: 0,
-    deaths: 0,
-    killStreak: 0,
-    totalPlayTime: 0,
-    sidebarVisible: true,
-    sidebarLayout: 'default',
-    mailbox: [],
-    lastDailyClaim: 0,
-    dailyStreak: 0,
-    claimedPlaytimeMilestones: [],
-    starterKitClaimed: false,
-    isVanished: false,
-    friends: [],
-    friendRequests: [],
-    friendSettings: { autoTpAccept: false },
-  };
-}
 
 // --- Generic Data Handling ---
 
@@ -678,13 +550,6 @@ export function findVisiblePlayerByName(name: string, observer: mc.Player): mc.P
 
 // --- Pending Payment Management ---
 
-export interface PendingPayment {
-  sourcePlayerId: string;
-  targetPlayerId: string;
-  amount: number;
-  timestamp: number;
-}
-
 const pendingPayments = new Map<string, PendingPayment>();
 
 export function createPendingPayment(sourcePlayerId: string, targetPlayerId: string, amount: number) {
@@ -717,29 +582,6 @@ export function clearExpiredPayments() {
         player.sendMessage('§cYour pending payment has expired.');
       }
     }
-  }
-}
-
-// --- Dimension Lock State Management ---
-
-const netherLockKey = 'exe:dimensionLock_nether';
-const endLockKey = 'exe:dimensionLock_end';
-
-export function getLockState(dimension: string): boolean {
-  const key = dimension === 'nether' ? netherLockKey : endLockKey;
-  try {
-    return (mc.world.getDynamicProperty(key) as boolean | undefined) === true;
-  } catch {
-    return false;
-  }
-}
-
-export function setLockState(dimension: string, isLocked: boolean) {
-  const key = dimension === 'nether' ? netherLockKey : endLockKey;
-  try {
-    mc.world.setDynamicProperty(key, isLocked);
-  } catch {
-    errorLog(`[DimensionLock] Failed to set lock state for ${dimension}.`);
   }
 }
 
