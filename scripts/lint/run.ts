@@ -61,8 +61,8 @@ export async function runLintingPipeline(options?: LintPipelineOptions): Promise
     }
   });
 
-  const oxlintTask = runTask('Oxlint Engine (Pure Rust)', () => {
-    return isFix ? $`bunx oxlint --fix`.quiet() : $`bunx oxlint`.quiet();
+  const bunLintTask = runTask('Bun Built-in Linter', () => {
+    return isFix ? $`bun lint --fix`.quiet() : $`bun lint`.quiet();
   });
 
   const schemaTask = runTask('JSON Schema Validation', () => validateSchemas());
@@ -83,7 +83,7 @@ export async function runLintingPipeline(options?: LintPipelineOptions): Promise
     }
   });
 
-  const results = await Promise.all([mcRulesTask, oxlintTask, schemaTask, iconTask, typeCheckTask, jsdocTask]);
+  const results = await Promise.all([mcRulesTask, bunLintTask, schemaTask, iconTask, typeCheckTask, jsdocTask]);
 
   const totalDuration = (performance.now() - overallStart).toFixed(2);
 

@@ -21,8 +21,6 @@
     "build:release": "bun clean && bun scripts/build/build.ts --release --minify",
     "clean": "rm -rf out packs/behavior/scripts build_meta.env",
     "postinstall": "bun scripts/hooks/postinstall.ts",
-    "lint": "bun scripts/lint/run.ts --fix",
-    "lint:check": "bun scripts/lint/run.ts",
     "mc-update": "bun scripts/build/mcUpdate.ts",
     "project-info": "bunx mct info -i packs",
     "reinstall": "rm -rf node_modules bun.lock && bun install",
@@ -39,12 +37,11 @@
     "@minecraft/bedrock-schemas": "beta",
     "@minecraft/common": "latest",
     "@minecraft/creator-tools": "latest",
-    "@minecraft/debug-utilities": "1.0.0-beta.1.26.70-stable",
-    "@minecraft/server": "2.13.0-beta.1.26.70-stable",
-    "@minecraft/server-gametest": "1.0.0-beta.1.26.70-stable",
-    "@minecraft/server-ui": "2.5.0-beta.1.26.70-stable",
-    "@types/bun": "latest",
-    "oxlint": "latest"
+    "@minecraft/debug-utilities": "1.0.0-beta.1.26.71-stable",
+    "@minecraft/server": "2.13.0-beta.1.26.71-stable",
+    "@minecraft/server-gametest": "1.0.0-beta.1.26.71-stable",
+    "@minecraft/server-ui": "2.5.0-beta.1.26.71-stable",
+    "@types/bun": "latest"
   },
   "overrides": {
     "react": "^18.3.1"

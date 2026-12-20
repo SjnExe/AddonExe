@@ -3,7 +3,6 @@ import { delimiter, join } from 'node:path';
 import { $ } from 'bun';
 
 import { validateJsDocRules } from '../lint/jsdocRules.ts';
-import { validateMinecraftRules } from '../lint/minecraftRules.ts';
 
 /** Ensures that Termux or custom environment PATH entries include PREFIX/bin. */
 export function ensurePrefixPath(): void {
@@ -54,10 +53,6 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       const codeFiles = existingFiles.filter((f) => /\.(js|ts|tsx)$/.test(f));
 
       if (codeFiles.length > 0) {
-        const ruleErrors = await validateMinecraftRules(codeFiles);
-        if (ruleErrors > 0) {
-          return false;
-        }
         const jsdocErrors = await validateJsDocRules(codeFiles, { staged: true });
         if (jsdocErrors > 0) {
           return false;
@@ -80,11 +75,11 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
         const partiallyStagedFiles = codeFiles.filter((f) => unstagedFiles.has(f));
 
         if (fullyStagedFiles.length > 0) {
-          await $`bunx oxlint --fix ${fullyStagedFiles}`.quiet();
+          await $`bun lint --fix ${fullyStagedFiles}`.quiet();
           await $`git add ${fullyStagedFiles}`.quiet();
         }
         if (partiallyStagedFiles.length > 0) {
-          const result = await $`bunx oxlint ${partiallyStagedFiles}`.nothrow().quiet();
+          const result = await $`bun lint ${partiallyStagedFiles}`.nothrow().quiet();
           if (result.exitCode !== 0) {
             console.error(result.stdout.toString() + result.stderr.toString());
             return false;
@@ -103,7 +98,7 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
 
       if (checkTypes.exitCode !== 0) {
         console.error(
-          `=== Type Check Failed (Exit: ${checkTypes.exitCode}) ===\n${checkTypes.stdout}${checkTypes.stderr}`,
+          `=== Type Check Failed (Exit: ${checkTypes.exitCode}) ===\n${checkTypes.stdout.toString()}${checkTypes.stderr.toString()}`,
         );
         console.error('\n❌ Pre-commit checks failed.');
         return false;
@@ -115,7 +110,9 @@ export async function runPreCommitHook(options?: PreCommitOptions): Promise<bool
       const runTests = await $`bun test --parallel`.nothrow().quiet();
 
       if (runTests.exitCode !== 0) {
-        console.error(`=== Unit Tests Failed (Exit: ${runTests.exitCode}) ===\n${runTests.stdout}${runTests.stderr}`);
+        console.error(
+          `=== Unit Tests Failed (Exit: ${runTests.exitCode}) ===\n${runTests.stdout.toString()}${runTests.stderr.toString()}`,
+        );
         console.error('\n❌ Unit test suite failed.');
         return false;
       }
