@@ -45,6 +45,20 @@ export function releaseEscrow(id: string): boolean {
   return true;
 }
 
+const recoveredEscrowPlayerIds = new Set<string>();
+
+/**
+ * Returns and clears player IDs whose balances were updated by startup escrow recovery so late-initialized services
+ * (such as the economy leaderboard) can reconcile them.
+ *
+ * @returns Array of recovered player IDs.
+ */
+export function consumeRecoveredEscrowPlayerIds(): string[] {
+  const ids = [...recoveredEscrowPlayerIds];
+  recoveredEscrowPlayerIds.clear();
+  return ids;
+}
+
 /** Recovers and refunds any interrupted trade or wager escrows persisted from the previous session. */
 export function recoverPendingEscrowsOnStartup(): void {
   const residualPending = residualStorage.load<EscrowEntry[]>();
@@ -67,6 +81,9 @@ export function recoverPendingEscrowsOnStartup(): void {
     if (moneyPending) {
       const creditRes = incrementPlayerBalanceWithDelta(entry.playerId, remainingMoney, `${entry.id}:money`);
       if (creditRes.success) {
+        if (creditRes.appliedDelta > 0) {
+          recoveredEscrowPlayerIds.add(entry.playerId);
+        }
         remainingMoney = Math.max(0, Number.parseFloat((remainingMoney - creditRes.appliedDelta).toFixed(2)));
         moneyPending = remainingMoney > 0;
       }
