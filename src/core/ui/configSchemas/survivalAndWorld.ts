@@ -1,0 +1,575 @@
+import { type ConfigCategory, dropdown, textField, toggle } from '@core/ui/configSchemas/helpers.js';
+import { MinecraftDimensionTypes } from '@minecraft/vanilla-data';
+
+/** Configuration panel schemas for survivalAndWorld. */
+export const survivalAndWorldConfigSchemas: ConfigCategory[] = [
+  {
+    id: 'survivalQoL',
+    title: 'Survival Quality of Life',
+    icon: 'textures/items/iron_axe',
+    configSource: 'main',
+    category: 'Survival & Utilities',
+    settings: [
+      toggle(
+        'survivalQoL.treeCapitator.enabled',
+        'Enable TreeCapitator (Fell Trees)',
+        'Fells connected log blocks when breaking a log while holding an axe.',
+      ),
+      toggle(
+        'survivalQoL.treeCapitator.requireSneak',
+        'TreeCapitator: Require Sneaking',
+        'Only trigger when the player is sneaking.',
+      ),
+      textField(
+        'survivalQoL.treeCapitator.maxLogs',
+        'TreeCapitator: Max Logs Limit',
+        'Maximum connected logs felled per chop.',
+      ),
+      toggle(
+        'survivalQoL.treeCapitator.damageTool',
+        'TreeCapitator: Damage Tool',
+        'Damage axe durability per felled log.',
+      ),
+      toggle(
+        'survivalQoL.treeCapitator.preventToolBreak',
+        'TreeCapitator: Prevent Tool Breakage',
+        'Stops felling if axe reaches 1 durability to protect it from breaking.',
+      ),
+      toggle(
+        'survivalQoL.treeCapitator.ignoreStrippedLogs',
+        'TreeCapitator: Ignore Stripped Logs',
+        'Protects stripped log builds and decorative bark from being felled.',
+      ),
+      toggle(
+        'survivalQoL.treeCapitator.requireLeaves',
+        'TreeCapitator: Require Canopy Leaves',
+        'Requires natural leaves above logs to protect wooden houses and structures.',
+      ),
+      toggle(
+        'survivalQoL.veinMiner.enabled',
+        'Enable VeinMiner (Mine Ore Veins)',
+        'Mines connected ores when breaking an ore while holding a pickaxe.',
+      ),
+      toggle(
+        'survivalQoL.veinMiner.requireSneak',
+        'VeinMiner: Require Sneaking',
+        'Only trigger when the player is sneaking.',
+      ),
+      textField(
+        'survivalQoL.veinMiner.maxOres',
+        'VeinMiner: Max Ores Limit',
+        'Maximum connected ores mined in one break.',
+      ),
+      toggle('survivalQoL.veinMiner.damageTool', 'VeinMiner: Damage Tool', 'Damage pickaxe durability per mined ore.'),
+      toggle(
+        'survivalQoL.veinMiner.preventToolBreak',
+        'VeinMiner: Prevent Tool Breakage',
+        'Stops mining if pickaxe reaches 1 durability to protect it from breaking.',
+      ),
+      toggle(
+        'survivalQoL.veinMiner.silkTouchEnabled',
+        'VeinMiner: Silk Touch Support',
+        'Drops raw ore blocks when using a Silk Touch pickaxe.',
+      ),
+      toggle(
+        'survivalQoL.veinMiner.fortuneMultiplier',
+        'VeinMiner: Fortune Support',
+        'Applies vanilla Fortune drop multipliers when not using Silk Touch.',
+      ),
+      toggle(
+        'survivalQoL.veinMiner.dropExperience',
+        'VeinMiner: Drop Experience',
+        'Grants vanilla experience when mining ores without Silk Touch.',
+      ),
+      toggle(
+        'survivalQoL.autoReplant.enabled',
+        'Enable AutoReplant (Crops)',
+        'Automatically replants mature crops upon harvest.',
+      ),
+      toggle(
+        'survivalQoL.fastLeafDecay.enabled',
+        'Enable Fast Leaf Decay',
+        'Accelerates the decay of orphaned tree leaves.',
+      ),
+      textField(
+        'survivalQoL.fastLeafDecay.decayRadius',
+        'Fast Leaf Decay: Radius',
+        'Radius in blocks around felled logs to decay leaves.',
+      ),
+      toggle(
+        'survivalQoL.fastLeafDecay.ignorePlayerPlacedLeaves',
+        'Fast Leaf Decay: Protect Player Leaves',
+        'Preserves player-placed decorative leaves (persistent_bit) from decaying.',
+      ),
+      toggle(
+        'survivalQoL.doubleDoors.enabled',
+        'Enable Double Doors Sync',
+        'Automatically opens/closes adjacent double doors simultaneously.',
+      ),
+      toggle(
+        'survivalQoL.onePlayerSleep.enabled',
+        'Enable One-Player Sleep',
+        'Skips night when the configured percentage of Overworld players are sleeping.',
+      ),
+      textField(
+        'survivalQoL.onePlayerSleep.requiredPercentage',
+        'Sleep Required Percentage (1-100%)',
+        'Percentage of Overworld players required to sleep to skip night.',
+      ),
+      toggle(
+        'survivalQoL.onePlayerSleep.skipWeather',
+        'Sleep Clears Weather',
+        'Clears rain/thunderstorms when night is skipped by sleeping.',
+      ),
+      toggle(
+        'survivalQoL.telekinesis.enabled',
+        'Enable Telekinesis (Auto-Pickup)',
+        'Automatically places mined block drops and mob drops into your inventory.',
+      ),
+      toggle(
+        'survivalQoL.autoTool.enabled',
+        'Enable Auto-Tool Switch',
+        'Automatically selects the best matching tool in your hotbar when mining.',
+      ),
+      toggle(
+        'survivalQoL.dynamicLighting.enabled',
+        'Enable Dynamic Lighting',
+        'Casts temporary light when holding torches, lanterns, or glowstone.',
+      ),
+      toggle(
+        'survivalQoL.sit.enabled',
+        'Enable Sitting (/sit & Stairs)',
+        'Allows players to sit with /sit or by empty-hand interacting with stairs/slabs.',
+      ),
+      toggle(
+        'survivalQoL.carry.enabled',
+        'Enable Pick Up & Carry',
+        'Allows players to sneak-interact to pick up and carry mobs.',
+      ),
+      toggle(
+        'survivalQoL.signColors.enabled',
+        'Enable Sign Color Codes (&)',
+        'Converts & color codes into section colors when editing signs.',
+      ),
+    ],
+  },
+  {
+    id: 'clearLag',
+    title: 'ClearLag & Entity Sweeper',
+    icon: 'textures/ui/trash',
+    configSource: 'main',
+    category: 'Survival & Utilities',
+    settings: [
+      toggle(
+        'clearLag.enabled',
+        'Enable ClearLag Auto-Sweeper',
+        'Enables automatic periodic sweeps of ground items and lag entities.',
+      ),
+      textField(
+        'clearLag.autoIntervalSeconds',
+        'Auto Sweep Interval (s)',
+        'Interval in seconds between automated entity lag sweeps (min 60s).',
+      ),
+      toggle(
+        'clearLag.broadcastWarnings',
+        'Broadcast Countdown Warnings',
+        'Broadcasts 30s, 10s, and 3s warning alerts before sweeping.',
+      ),
+      toggle(
+        'clearLag.clearItems',
+        'Clear Dropped Ground Items',
+        'Clears dropped ground items (excluding protected valuables).',
+      ),
+      toggle('clearLag.clearExperienceOrbs', 'Clear Experience Orbs', 'Clears ground XP orbs during sweeps.'),
+      toggle(
+        'clearLag.clearHostileMobs',
+        'Clear Hostile Monster Mobs',
+        'Clears hostile mobs (never clears named mobs or bosses).',
+      ),
+      toggle(
+        'clearLag.exemptValuableItems',
+        'Exempt Valuable Items',
+        'Protects Netherite, Elytra, Totems, and Shulker Boxes from being cleared.',
+      ),
+    ],
+  },
+  {
+    id: 'playerUtilities',
+    title: 'Player Utilities',
+    icon: 'textures/items/apple_golden',
+    configSource: 'main',
+    category: 'Survival & Utilities',
+    settings: [
+      toggle('playerUtilities.healEnabled', 'Enable /heal Command', 'Allows players to heal themselves using /heal.'),
+      textField('playerUtilities.healCost', '/heal Economy Cost', 'Economy balance deducted per /heal usage.'),
+      toggle('playerUtilities.feedEnabled', 'Enable /feed Command', 'Allows players to satisfy hunger using /feed.'),
+      textField('playerUtilities.feedCost', '/feed Economy Cost', 'Economy balance deducted per /feed usage.'),
+      toggle(
+        'playerUtilities.repairEnabled',
+        'Enable /repair Command',
+        'Allows players to repair held items using /repair.',
+      ),
+      textField('playerUtilities.repairCost', '/repair Economy Cost', 'Economy balance deducted per /repair usage.'),
+      toggle('playerUtilities.trashEnabled', 'Enable /trash Command', 'Allows players to open safe item disposal bin.'),
+      toggle('playerUtilities.nearEnabled', 'Enable /near Command', 'Allows players to view nearby players.'),
+      textField('playerUtilities.nearRadius', '/near Search Radius (blocks)', 'Maximum block distance for /near scan.'),
+      toggle(
+        'playerUtilities.renameEnabled',
+        'Enable /rename Command',
+        'Allows players to rename held items with color codes.',
+      ),
+      toggle(
+        'playerUtilities.loreEnabled',
+        'Enable /lore Command',
+        'Allows players to customize held item lore lines.',
+      ),
+      toggle(
+        'playerUtilities.hatEnabled',
+        'Enable /hat Command',
+        'Allows players to wear their held item on their head.',
+      ),
+      toggle(
+        'playerUtilities.enderchestEnabled',
+        'Enable /enderchest Command',
+        'Allows players to access personal virtual Ender Chest storage.',
+      ),
+      toggle(
+        'playerUtilities.workbenchEnabled',
+        'Enable /workbench Command',
+        'Allows players to open a portable quick-craft workbench.',
+      ),
+      toggle(
+        'playerUtilities.backpackEnabled',
+        'Enable /backpack Command',
+        'Allows players to open a personal virtual backpack.',
+      ),
+      textField(
+        'playerUtilities.backpackSlots',
+        'Virtual Backpack Slots (9-54)',
+        'Maximum number of item stacks each player can store in /backpack.',
+      ),
+    ],
+  },
+  {
+    id: 'graves',
+    title: 'Protected Graves (Death Chests)',
+    icon: 'textures/blocks/chest_front',
+    configSource: 'main',
+    category: 'Survival & Utilities',
+    settings: [
+      toggle('graves.enabled', 'Enable Protected Graves', 'Saves player items into a protected grave on death.'),
+      textField(
+        'graves.expiryMinutes',
+        'Grave Expiry (Minutes, 0 = Never)',
+        'Minutes before unclaimed graves expire and despawn.',
+      ),
+      textField(
+        'graves.unlockCost',
+        'Grave Unlock Cost (0 = Free)',
+        'Optional cost in money or XP levels to unlock a grave.',
+      ),
+      dropdown(
+        'graves.unlockCostType',
+        'Unlock Cost Type',
+        ['money', 'xp'],
+        'Currency used for grave unlock cost (money or xp levels).',
+      ),
+      textField(
+        'graves.publicUnlockMinutes',
+        'Public Unlock Delay (Minutes, 0 = Never)',
+        'Minutes before other players can loot an unclaimed grave.',
+      ),
+      toggle(
+        'graves.autoEquipOnCollect',
+        'Auto-Equip Armor on Collect',
+        'Automatically re-equips armor and offhand items when collecting a grave.',
+      ),
+      toggle(
+        'graves.allowTeleport',
+        'Allow Grave Teleport (/grave)',
+        'Adds a Teleport to Grave button inside the /grave UI.',
+      ),
+      textField(
+        'graves.teleportCost',
+        'Grave Teleport Cost (0 = Free)',
+        'Economy cost to teleport directly to a grave from /grave.',
+      ),
+    ],
+  },
+  {
+    id: 'containerLocking',
+    title: 'Container Locking (/lock)',
+    icon: 'textures/ui/lock_color',
+    configSource: 'main',
+    category: 'Survival & Utilities',
+    settings: [
+      toggle(
+        'containerLocking.enabled',
+        'Enable Container Locking',
+        'Allows players to lock chests, barrels, and shulker boxes with /lock.',
+      ),
+      textField(
+        'containerLocking.maxLocksPerPlayer',
+        'Max Locks Per Player',
+        'Maximum number of locked containers a non-admin player can own.',
+      ),
+      toggle(
+        'containerLocking.allowTeamAccess',
+        'Allow Teammates Access',
+        'Allows members of the owner team to access locked containers.',
+      ),
+      toggle(
+        'containerLocking.autoLockOnPlace',
+        'Auto-Lock Newly Placed Containers',
+        'Automatically locks chests, barrels, and shulker boxes when placed.',
+      ),
+    ],
+  },
+  {
+    id: 'general_gameplay',
+    title: 'Gameplay & Starter Kit',
+    icon: 'textures/items/iron_sword',
+    configSource: 'main',
+    category: 'Server & Network',
+    settings: [
+      dropdown(
+        'defaultGamemode',
+        'Default Gamemode',
+        ['survival', 'creative', 'adventure', 'spectator'],
+        'The default gamemode for new players.',
+      ),
+      dropdown(
+        'helpSystem.defaultMode',
+        'Default /xhelp Mode',
+        ['chat', 'ui'],
+        'Whether /xhelp opens in chat or UI by default.',
+      ),
+      toggle('kits.starterKit.enabled', 'Enable Starter Kit', 'Give starter kit to new players on first join.'),
+      textField('kits.starterKit.kitName', 'Starter Kit Name', 'Name of the kit given to new players.'),
+    ],
+  },
+  {
+    id: 'gameplay',
+    title: 'Gameplay Mechanics',
+    icon: 'textures/ui/refresh',
+    configSource: 'gameplay',
+    category: 'Gameplay',
+    settings: [
+      toggle('customKnockback', 'Enable Custom Knockback', 'Applies custom velocity multiplier on combat damage.'),
+      textField(
+        'knockbackScale',
+        'Knockback Multiplier',
+        'Multiplicative scale for combat knockback (0.0 = none, 1.0 = vanilla, 2.0 = double).',
+      ),
+      toggle('preventFallDamage', 'Prevent Fall Damage', 'Cancels fall damage across all players when active.'),
+      toggle(
+        'keepInventory',
+        'Keep Inventory on Death',
+        'Synchronizes keepInventory gamerule on world load and toggle.',
+      ),
+      toggle('voidRescue', 'Void Fall Rescue', 'Safely teleports players falling into the void back to world spawn.'),
+    ],
+  },
+  {
+    id: 'spawn',
+    title: 'Spawn System',
+    icon: 'textures/blocks/beacon',
+    configSource: 'main',
+    category: 'Teleportation & World',
+    settings: [
+      toggle(
+        'spawn.syncWorldSpawn',
+        'Sync World Spawn',
+        'If enabled, /setspawn updates the vanilla world spawn point too.',
+      ),
+      textField(
+        'spawn.worldSpawnRadius',
+        'World Spawn Radius',
+        'Sets the vanilla spawn radius. Set to -1 to disable update.',
+      ),
+      textField('spawn.cooldownSeconds', 'Cooldown (s)', 'How long a player must wait between using /spawn.'),
+      textField(
+        'spawn.teleportWarmupSeconds',
+        'Warmup (s)',
+        'How long a player must stand still before teleporting to spawn.',
+      ),
+      textField('spawn.cost', 'Teleport Cost ($)', 'Cost to use /spawn (0 for free).'),
+      dropdown(
+        'spawn.spawnLocation.dimensionId',
+        'Spawn Dimension',
+        [MinecraftDimensionTypes.Overworld, MinecraftDimensionTypes.Nether, MinecraftDimensionTypes.TheEnd],
+        'The dimension where spawn is located.',
+      ),
+      textField('spawn.spawnLocation.x', 'Spawn X Coordinate', 'Leave blank or set with /setspawn.'),
+      textField('spawn.spawnLocation.y', 'Spawn Y Coordinate', 'Leave blank or set with /setspawn.'),
+      textField('spawn.spawnLocation.z', 'Spawn Z Coordinate', 'Leave blank or set with /setspawn.'),
+      toggle('spawnProtection.enabled', 'Enable Spawn Protection', 'Enables radius-based protection around spawn.'),
+      textField(
+        'spawnProtection.protectionRadius',
+        'Protection Radius',
+        'The radius (in blocks) from spawn to protect.',
+      ),
+      toggle('spawnProtection.allowAdminBypass', 'Admin Bypass', 'Allows admins to bypass all spawn protection rules.'),
+      toggle(
+        'spawnProtection.preventPvP',
+        'Prevent PvP',
+        'Prevents ONLY PLAYERS from damaging other players in spawn.',
+      ),
+      toggle(
+        'spawnProtection.preventHostileDamage',
+        'Prevent Hostile Damage',
+        'Prevents hostile mobs from damaging ONLY PLAYERS in spawn.',
+      ),
+      toggle(
+        'spawnProtection.preventItemPickup',
+        'Prevent Item Pickup',
+        'Prevents ONLY PLAYERS from picking up items in spawn.',
+      ),
+      toggle(
+        'spawnProtection.preventHostileMobSpawning',
+        'Prevent Hostile Mob Spawning',
+        'Prevents hostile mobs (NON-PLAYERS) from spawning in the protected area.',
+      ),
+      toggle(
+        'spawnProtection.preventBlockBreaking',
+        'Prevent Block Breaking',
+        'Prevents ONLY PLAYERS from breaking blocks in spawn.',
+      ),
+      toggle(
+        'spawnProtection.preventBlockPlacing',
+        'Prevent Block Placing',
+        'Prevents ONLY PLAYERS from placing blocks in spawn.',
+      ),
+      toggle(
+        'spawnProtection.preventExplosions',
+        'Prevent Explosions',
+        'Prevents explosions from destroying blocks in spawn.',
+      ),
+      toggle(
+        'spawnProtection.preventBlockInteraction',
+        'Prevent Block Interaction',
+        'Prevents ONLY PLAYERS from interacting with blocks (chests, doors, etc.) in spawn.',
+      ),
+      toggle(
+        'spawnProtection.preventFallDamage',
+        'Prevent Fall Damage',
+        'Prevents ALL ENTITIES from taking fall damage.',
+      ),
+      toggle(
+        'spawnProtection.preventMagicDamage',
+        'Prevent Magic Damage',
+        'Prevents ALL ENTITIES from taking magic/potion damage.',
+      ),
+      toggle(
+        'spawnProtection.preventMobGriefing',
+        'Prevent Mob Griefing',
+        'Prevents mobs (non-players) from breaking blocks or exploding.',
+      ),
+      toggle(
+        'spawnProtection.preventEntityInteraction',
+        'Prevent Entity Interaction',
+        'Prevents players from interacting with entities (ignores rideables/pets).',
+      ),
+      toggle(
+        'spawnProtection.preventProjectileUsage',
+        'Prevent Projectile Usage',
+        'Prevents players from shooting or using projectiles (bows, ender pearls, etc.).',
+      ),
+    ],
+  },
+  {
+    id: 'dimensionLock',
+    title: 'Dimension Locking',
+    icon: 'textures/ui/realmPortalSmall',
+    configSource: 'main',
+    category: 'Teleportation & World',
+    settings: [
+      toggle('dimensionLock.netherLock', 'Lock Nether Dimension', 'Prevents non-admins from entering the Nether.'),
+      toggle('dimensionLock.endLock', 'Lock End Dimension', 'Prevents non-admins from entering the End.'),
+      toggle('dimensionLock.allowAdminBypass', 'Allow Admin Bypass', 'If enabled, admins can enter locked dimensions.'),
+    ],
+  },
+  {
+    id: 'landclaim',
+    title: 'Land Claim System',
+    icon: 'textures/ui/world_glyph',
+    configSource: 'landclaim',
+    category: 'Teleportation & World',
+    settings: [
+      toggle('enabled', 'Enable Land Claim', 'Enables or disables chunk-based land claiming for players.'),
+      textField('maxClaimsPerPlayer', 'Max Claims Per Player', 'Maximum number of chunks a player can claim.'),
+      textField('claimCost', 'Claim Cost (Currency)', 'Cost to claim a chunk. Set to 0 for free claiming.'),
+      toggle('allowNether', 'Allow Nether Claims', 'Whether players are allowed to claim chunks in the Nether.'),
+      toggle(
+        'allowTheEnd',
+        'Allow The End Claims',
+        'Whether claims are allowed in The End outside the protected central island.',
+      ),
+      textField(
+        'endIslandProtectedRadius',
+        'Central End Island Safe Radius',
+        'Radius around (0,0) in The End strictly prohibited from being claimed.',
+      ),
+      toggle(
+        'preventExplosionsDefault',
+        'Default: Prevent Explosions',
+        'Default setting for explosion damage prevention in new claims.',
+      ),
+      toggle('preventPvPDefault', 'Default: Prevent PvP', 'Default setting for PvP prevention in new claims.'),
+      textField(
+        'visualizerDurationSeconds',
+        'Boundary Visualizer Duration (s)',
+        'How many seconds chunk boundary particles stay visible.',
+      ),
+    ],
+  },
+  {
+    id: 'combatSystem',
+    title: 'Combat Tag & Anti-Log',
+    icon: 'textures/items/iron_sword',
+    configSource: 'main',
+    category: 'Moderation & Rules',
+    settings: [
+      toggle('combat.enabled', 'Enable Combat Tagging', 'Tracks PvP combat state for players.'),
+      textField(
+        'combat.tagDurationSeconds',
+        'Combat Tag Duration (s)',
+        'Seconds a player remains in combat after PvP damage (default 15).',
+      ),
+      toggle(
+        'combat.blockTeleportInCombat',
+        'Block Teleports in Combat',
+        'Prevents /spawn, /home, /tpa, /warp, /rtp, and /back while in combat.',
+      ),
+      toggle(
+        'combat.combatLogPenalty',
+        'Penalize Combat Logging',
+        'Awards kill, bounty, and steal payout to attacker if a tagged player disconnects.',
+      ),
+      textField(
+        'combat.reconnectGraceSeconds',
+        'Disconnect Grace Period (s)',
+        'Seconds allowed to reconnect after an internet drop before penalty applies (0 = instant).',
+      ),
+      toggle(
+        'combat.killOnRejoin',
+        'Kill Combat Logger on Rejoin',
+        'If enabled, kills the player upon reconnecting after a confirmed combat log.',
+      ),
+    ],
+  },
+  {
+    id: 'pvpSystem',
+    title: 'PvP System',
+    icon: 'textures/items/diamond_sword',
+    configSource: 'economy',
+    category: 'Economy',
+    settings: [
+      toggle('pvp.enabled', 'Enable PvP System', 'Enables or disables the /pvp command.'),
+      textField('pvp.defaultWinPercent', 'Default Win %', "Percentage of loser's money won if no wager is set."),
+      textField('pvp.requestTimeout', 'Request Timeout (s)', 'Time before a PvP request expires.'),
+      textField('pvp.duelTimeout', 'Duel Timeout (s)', 'Max duration of a duel. Money refunded if time runs out.'),
+      textField('pvp.maxConcurrentDuels', 'Max Concurrent Duels', 'Max active duels allowed per player (usually 1).'),
+    ],
+  },
+];
