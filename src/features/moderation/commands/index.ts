@@ -11,6 +11,7 @@ import cmdFreeze from './freeze.js';
 import cmdInventory from './inventory.js';
 import cmdJail from './jail.js';
 import cmdKick from './kick.js';
+import cmdLagprofiler from './lagprofiler.js';
 import cmdMaintenance from './maintenance.js';
 import cmdMute from './mute.js';
 import cmdReport from './report.js';
@@ -31,6 +32,7 @@ export const moderationCommands: CommandModule[] = [
   cmdInventory,
   cmdJail,
   cmdKick,
+  cmdLagprofiler,
   cmdMaintenance,
   cmdMute,
   cmdReport,
