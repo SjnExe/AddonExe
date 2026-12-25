@@ -287,6 +287,135 @@ const repairCommand: CustomCommand = {
   },
 };
 
+const maxTrashUndoEntries = 10;
+
+interface TrashUndoEntry {
+  item: mc.ItemStack;
+  displayName: string;
+  amount: number;
+  expiresAt: number;
+}
+
+const trashUndoBuffers = new Map<string, TrashUndoEntry[]>();
+
+function getTrashUndoSeconds(): number {
+  const configured = Number(getConfig().playerUtilities?.trashUndoSeconds ?? 60);
+  if (!Number.isFinite(configured) || configured <= 0) {
+    return 0;
+  }
+  return Math.floor(configured);
+}
+
+function pruneExpiredTrashEntries(playerId: string, now = Date.now()): TrashUndoEntry[] {
+  const entries = trashUndoBuffers.get(playerId);
+  if (!entries || entries.length === 0) {
+    trashUndoBuffers.delete(playerId);
+    return [];
+  }
+  const active = entries.filter((entry) => entry.expiresAt > now);
+  if (active.length === 0) {
+    trashUndoBuffers.delete(playerId);
+    return [];
+  }
+  trashUndoBuffers.set(playerId, active);
+  return active;
+}
+
+/**
+ * Clears all pending trash undo entries for a player.
+ *
+ * @param playerId Unique player identifier.
+ */
+export function clearPlayerTrashUndo(playerId: string): void {
+  trashUndoBuffers.delete(playerId);
+}
+
+/**
+ * Records a disposed item in the player's timed undo buffer.
+ *
+ * @param playerId Unique player identifier.
+ * @param item Native ItemStack snapshot that was disposed.
+ * @param displayName Display name shown in feedback.
+ * @param amount Stack amount disposed.
+ * @param undoSeconds Retention duration in seconds.
+ */
+export function recordTrashedItem(
+  playerId: string,
+  item: mc.ItemStack,
+  displayName: string,
+  amount: number,
+  undoSeconds: number,
+): void {
+  if (undoSeconds <= 0) {
+    return;
+  }
+  const now = Date.now();
+  const active = pruneExpiredTrashEntries(playerId, now);
+  active.push({
+    item: item.clone(),
+    displayName,
+    amount,
+    expiresAt: now + undoSeconds * 1000,
+  });
+  while (active.length > maxTrashUndoEntries) {
+    active.shift();
+  }
+  trashUndoBuffers.set(playerId, active);
+}
+
+/**
+ * Restores the most recently disposed item back into the player's inventory if it has not expired.
+ *
+ * @param player Target player.
+ * @returns Result object indicating whether the item was restored and a feedback message.
+ */
+export function restoreLastTrashedItem(player: mc.Player): { success: boolean; message: string } {
+  if (!player.isValid) {
+    return { success: false, message: '§cPlayer is no longer valid.' };
+  }
+  const active = pruneExpiredTrashEntries(player.id);
+  const entry = active.pop();
+  if (!entry) {
+    return { success: false, message: '§cNo recently trashed items available to undo.' };
+  }
+  if (active.length === 0) {
+    trashUndoBuffers.delete(player.id);
+  }
+
+  const invComp = player.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined;
+  const container = invComp?.container;
+  if (!isDefined(container)) {
+    active.push(entry);
+    trashUndoBuffers.set(player.id, active);
+    return { success: false, message: '§cCould not access your inventory.' };
+  }
+
+  const leftover = container.addItem(entry.item.clone());
+  if (isDefined(leftover) && leftover.amount > 0) {
+    if (leftover.amount >= entry.amount) {
+      active.push(entry);
+      trashUndoBuffers.set(player.id, active);
+      return { success: false, message: '§cYour inventory is full. Free up space before using /trash undo.' };
+    }
+    active.push({
+      item: leftover.clone(),
+      displayName: entry.displayName,
+      amount: leftover.amount,
+      expiresAt: entry.expiresAt,
+    });
+    trashUndoBuffers.set(player.id, active);
+    const restoredCount = entry.amount - leftover.amount;
+    playSound(player, 'random.pop');
+    return {
+      success: true,
+      message: `§ePartially restored ${entry.displayName} x${restoredCount}. ${leftover.amount} remaining in undo buffer.`,
+    };
+  }
+
+  playSound(player, 'random.pop');
+  return { success: true, message: `§aRestored ${entry.displayName} x${entry.amount}.` };
+}
+
 /**
  * Displays the interactive trash disposal panel for a player.
  *
@@ -300,9 +429,26 @@ export async function showTrashPanel(player: mc.Player): Promise<void> {
     return;
   }
 
+  const undoSeconds = getTrashUndoSeconds();
+  const activeUndo = pruneExpiredTrashEntries(player.id);
+
   const form = new ActionFormBuilder()
     .title('Trash & Item Disposal')
-    .body('§cSelect an inventory stack below to permanently destroy it:');
+    .body(
+      undoSeconds > 0
+        ? `§7Select an inventory stack to dispose. Undo available for §e${undoSeconds}s§7.`
+        : '§cSelect an inventory stack below to permanently destroy it:',
+    );
+
+  if (activeUndo.length > 0) {
+    const latest = activeUndo[activeUndo.length - 1]!;
+    const remaining = Math.max(1, Math.ceil((latest.expiresAt - Date.now()) / 1000));
+    form.button(`§aUndo: ${latest.displayName} x${latest.amount} (${remaining}s)`, undefined, async () => {
+      const res = restoreLastTrashedItem(player);
+      player.sendMessage(res.message);
+      await showTrashPanel(player);
+    });
+  }
 
   let hasItems = false;
   for (let i = 0; i < container.size; i++) {
@@ -312,12 +458,16 @@ export async function showTrashPanel(player: mc.Player): Promise<void> {
       continue;
     }
     hasItems = true;
-    const serializedOriginal = JSON.stringify(serializeItem(item));
+    const serializedItem = serializeItem(item);
+    const serializedOriginal = JSON.stringify(serializedItem);
     const displayName = isNonEmptyString(item.nameTag) ? item.nameTag : resolveTradeItemDisplayName(item.typeId);
     form.button(`Slot ${slotIdx}: ${displayName} x${item.amount}`, resolveTradeItemIcon(item.typeId), async () => {
       await showConfirmationDialog(player, {
         title: 'Confirm Item Disposal',
-        body: `Permanently destroy §e${displayName} x${item.amount}§f from Slot ${slotIdx}?`,
+        body:
+          undoSeconds > 0
+            ? `Dispose §e${displayName} x${item.amount}§f from Slot ${slotIdx}? (§7Undo available for ${undoSeconds}s§f)`
+            : `Permanently destroy §e${displayName} x${item.amount}§f from Slot ${slotIdx}?`,
         confirmButtonText: '§4Destroy Item',
         onConfirm: async () => {
           if (!player.isValid) {
@@ -335,9 +485,17 @@ export async function showTrashPanel(player: mc.Player): Promise<void> {
             await showTrashPanel(player);
             return;
           }
+          const trashSnapshot = currentItem.clone();
           container.setItem(slotIdx, undefined);
+          recordTrashedItem(player.id, trashSnapshot, displayName, trashSnapshot.amount, undoSeconds);
           playSound(player, 'random.fizz');
-          player.sendMessage(`§aDisposed of ${displayName} x${item.amount}.`);
+          if (undoSeconds > 0) {
+            player.sendMessage(
+              `§aDisposed of ${displayName} x${item.amount}. Use §e/trash undo§a within ${undoSeconds}s to restore.`,
+            );
+          } else {
+            player.sendMessage(`§aDisposed of ${displayName} x${item.amount}.`);
+          }
           await showTrashPanel(player);
         },
         onCancel: async () => {
@@ -350,7 +508,7 @@ export async function showTrashPanel(player: mc.Player): Promise<void> {
     });
   }
 
-  if (!hasItems) {
+  if (!hasItems && activeUndo.length === 0) {
     form.body('§7Your inventory has no disposable items.');
   }
 
@@ -360,10 +518,11 @@ export async function showTrashPanel(player: mc.Player): Promise<void> {
 const trashCommand: CustomCommand = {
   name: 'trash',
   aliases: ['dispose', 'bin'],
-  description: 'Opens the safe item disposal menu to permanently delete unwanted items.',
+  description: 'Opens the safe item disposal menu to delete unwanted items, with optional timed undo.',
   category: 'General',
   permissionNode: 'cmd.trash.member',
-  execute: async (executor: CommandExecutor) => {
+  parameters: [{ name: 'action', type: 'string', optional: true }],
+  execute: async (executor: CommandExecutor, args: { action?: string }) => {
     if (!(executor instanceof mc.Player)) {
       return;
     }
@@ -371,6 +530,12 @@ const trashCommand: CustomCommand = {
     const cfg = getConfig();
     if (!cfg.playerUtilities?.trashEnabled && !hasPermission(executor, 'group.admin')) {
       executor.sendMessage('§cThe /trash command is currently disabled.');
+      return;
+    }
+
+    if (args.action?.trim().toLowerCase() === 'undo') {
+      const res = restoreLastTrashedItem(executor);
+      executor.sendMessage(res.message);
       return;
     }
 

@@ -45,6 +45,7 @@ export const essentialsConfig = {
     repairEnabled: false,
     repairCost: 150,
     trashEnabled: false,
+    trashUndoSeconds: 60,
     nearEnabled: false,
     nearRadius: 100,
     renameEnabled: false,
@@ -163,6 +164,24 @@ export const essentialsConfig = {
     customJoinLeave: {
       joinMessage: '§e{playerName}§r joined the game',
       leaveMessage: '§e{playerName}§r left the game',
+    },
+    customDeathMessages: {
+      enabled: false,
+      defaultMessage: '§7{playerName} died§r',
+      killedByPlayerMessage: '§7{playerName} was slain by §c{killerName}§r',
+      killedByEntityMessage: '§7{playerName} was slain by {entityName}§r',
+      causeMessages: {
+        fall: '§7{playerName} hit the ground too hard§r',
+        drowning: '§7{playerName} drowned§r',
+        lava: '§7{playerName} tried to swim in lava§r',
+        fire: '§7{playerName} burned to death§r',
+        fireTick: '§7{playerName} burned to death§r',
+        void: '§7{playerName} fell out of the world§r',
+        starve: '§7{playerName} starved to death§r',
+        suffocation: '§7{playerName} suffocated in a wall§r',
+        entityExplosion: '§7{playerName} blew up§r',
+        blockExplosion: '§7{playerName} blew up§r',
+      } as Record<string, string>,
     },
     healthIndicator: {
       enabled: false,

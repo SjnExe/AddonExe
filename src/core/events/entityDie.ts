@@ -12,6 +12,7 @@ import { isFeatureActive } from '@core/services/featureManager.js';
 import { calculateTaxWithPolicy, formatCurrency, generateDisplayName } from '@core/utils/index.js';
 import { errorLog, infoLog } from '@core/utils/logger.js';
 import { processBountyAndSteal, resolveKiller } from '@features/essentials/combat/manager.js';
+import { broadcastCustomDeathMessage } from '@features/essentials/deathMessages.js';
 import { handlePlayerDeathGrave } from '@features/essentials/graves/manager.js';
 import { saveLastLocation } from '@features/teleport/utils.js';
 import { isDefined, isNumber } from '@lib/guards.js';
@@ -92,6 +93,12 @@ export function handleEntityDie(event: mc.EntityDieAfterEvent): void {
 
       getOrCreatePlayer(deadPlayer);
       setPlayerLastDeathLocation(deadPlayer.id, deathLoc);
+
+      try {
+        broadcastCustomDeathMessage(deadPlayer, damageSource, killer);
+      } catch (deathMsgErr: unknown) {
+        errorLog('[EntityDie] Failed to broadcast custom death message.', deathMsgErr);
+      }
 
       resetKillStreak(deadPlayer.id);
 

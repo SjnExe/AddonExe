@@ -3,6 +3,7 @@ import { clearPlayerAfkState } from '@features/essentials/afk/manager.js';
 import { initializeChunky } from '@features/essentials/chunky/manager.js';
 import { handleCombatPlayerLeave } from '@features/essentials/combat/manager.js';
 import { restartAnnouncer } from '@features/essentials/commands/announcement.js';
+import { clearPlayerTrashUndo } from '@features/essentials/commands/utilities.js';
 import {
   cleanup as cleanupFloatingText,
   initialize as initializeFloatingText,
@@ -35,6 +36,7 @@ export async function initialize(_isMigration: boolean) {
 
   registerPlayerLeaveHandler((playerId, playerName) => {
     clearPlayerAfkState(playerId);
+    clearPlayerTrashUndo(playerId);
     handleCombatPlayerLeave(playerId, playerName);
     clearPlayerSafeBorderPosition(playerId);
     clearZoneSelection(playerId);
