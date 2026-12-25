@@ -33,9 +33,10 @@ function refreshOnlineNameTags(): void {
  * Displays the admin panel for configuring server ranks and permissions.
  *
  * @param player Admin player managing ranks.
+ * @param onBack Optional return callback when opened outside navigation history.
  * @returns Promise resolving when the form closes.
  */
-export async function showRankSystemConfigPanel(player: mc.Player): Promise<void> {
+export async function showRankSystemConfigPanel(player: mc.Player, onBack?: () => Promise<void> | void): Promise<void> {
   const config = getRanksConfig();
   const sortedRanks = [...config.rankDefinitions].toSorted((a, b) => a.priority - b.priority);
   const viewerIsOwner = isOwner(player);
@@ -78,6 +79,10 @@ export async function showRankSystemConfigPanel(player: mc.Player): Promise<void
   }
 
   form.addBackButton(async () => {
+    if (onBack) {
+      await onBack();
+      return;
+    }
     const { navigateBack } = await import('@core/ui/uiManager.js');
     await navigateBack(player, 'staffPlayerHub');
   });

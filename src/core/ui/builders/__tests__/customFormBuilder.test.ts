@@ -76,6 +76,7 @@ describe('CustomFormBuilder', () => {
       .header('Overview Header')
       .label('Informational Label')
       .divider()
+      .spacer()
       .textField('guess', 'Your Guess', 'Enter word', 'apple')
       .label('Trailing Hint')
       .toggle('confirmed', 'Confirm Entry', true)

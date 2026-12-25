@@ -631,6 +631,8 @@ export class ModalFormData {
         values.push(c.defaultValueIndex ?? 0);
       } else if (c.type === 'slider') {
         values.push(c.defaultValue ?? c.min);
+      } else if (c.type === 'header' || c.type === 'label' || c.type === 'divider') {
+        values.push(undefined);
       }
     }
     return {

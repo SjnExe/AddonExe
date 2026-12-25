@@ -25,9 +25,10 @@ const layoutKeys: SidebarLayoutMode[] = ['right', 'left', 'bottom', 'dual'];
  * Displays the admin panel for configuring sidebar and HUD layouts.
  *
  * @param player Admin player managing sidebar settings.
+ * @param onBack Optional return callback when opened outside navigation history.
  * @returns Promise resolving when the form closes.
  */
-export async function showSidebarAdminPanel(player: mc.Player): Promise<void> {
+export async function showSidebarAdminPanel(player: mc.Player, onBack?: () => Promise<void> | void): Promise<void> {
   const config = getSidebarConfig();
   const isEnabled = config.enabled === true;
   const currentLayout: SidebarLayoutMode = config.defaultLayout ?? 'right';
@@ -77,6 +78,10 @@ export async function showSidebarAdminPanel(player: mc.Player): Promise<void> {
     });
 
   form.addBackButton(async () => {
+    if (onBack) {
+      await onBack();
+      return;
+    }
     const { navigateBack } = await import('@core/ui/uiManager.js');
     await navigateBack(player, 'staffContentHub');
   });

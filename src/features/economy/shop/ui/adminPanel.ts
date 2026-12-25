@@ -31,8 +31,13 @@ function returnToAdminContainer(player: mc.Player, categoryName: string, subCate
  *
  * @param player Admin player.
  * @param page Current page number.
+ * @param onBack Optional return callback when opened outside navigation history.
  */
-export async function showShopManagementPanel(player: mc.Player, page: number = 1): Promise<void> {
+export async function showShopManagementPanel(
+  player: mc.Player,
+  page: number = 1,
+  onBack?: () => Promise<void> | void,
+): Promise<void> {
   await ensureItemsConfig();
   if (!player.isValid) {
     return;
@@ -93,6 +98,10 @@ export async function showShopManagementPanel(player: mc.Player, page: number = 
   );
 
   form.addBackButton(async () => {
+    if (onBack) {
+      await onBack();
+      return;
+    }
     const { navigateBack } = await import('@core/ui/uiManager.js');
     await navigateBack(player, 'staffContentHub');
   });

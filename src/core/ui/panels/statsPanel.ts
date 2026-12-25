@@ -58,13 +58,18 @@ export async function showStatsPanel(
     return;
   }
 
-  const killsObs = new ObservableString(String(targetData.kills), { clientWritable: true });
-  const deathsObs = new ObservableString(String(targetData.deaths), { clientWritable: true });
-  const streakObs = new ObservableString(String(targetData.killStreak ?? 0), { clientWritable: true });
-  const playtimeObs = new ObservableString(String(Math.floor(targetData.totalPlayTime / 60000)), {
-    clientWritable: true,
-  });
-  const balanceObs = new ObservableString(String(targetData.balance), { clientWritable: true });
+  const initialKills = Math.floor(targetData.kills);
+  const initialDeaths = Math.floor(targetData.deaths);
+  const initialKillStreak = Math.floor(targetData.killStreak ?? 0);
+  const initialPlaytimeMs = targetData.totalPlayTime;
+  const initialPlaytimeMins = Math.floor(initialPlaytimeMs / 60000);
+  const initialBalance = targetData.balance;
+
+  const killsObs = new ObservableString(String(initialKills), { clientWritable: true });
+  const deathsObs = new ObservableString(String(initialDeaths), { clientWritable: true });
+  const streakObs = new ObservableString(String(initialKillStreak), { clientWritable: true });
+  const playtimeObs = new ObservableString(String(initialPlaytimeMins), { clientWritable: true });
+  const balanceObs = new ObservableString(String(initialBalance), { clientWritable: true });
   const statusObs = new ObservableString('');
 
   let returnToParent = false;
@@ -98,13 +103,74 @@ export async function showStatsPanel(
         return;
       }
 
-      setPlayerBalance(targetPlayerId, balance);
-      updatePlayerData(targetPlayerId, (d) => {
-        d.kills = Math.floor(kills);
-        d.deaths = Math.floor(deaths);
-        d.killStreak = Math.floor(killStreak);
-        d.totalPlayTime = Math.floor(playtimeMins) * 60000;
-      });
+      const nextKills = Math.floor(kills);
+      const nextDeaths = Math.floor(deaths);
+      const nextKillStreak = Math.floor(killStreak);
+      const nextPlaytimeMins = Math.floor(playtimeMins);
+
+      const killsChanged = nextKills !== initialKills;
+      const deathsChanged = nextDeaths !== initialDeaths;
+      const streakChanged = nextKillStreak !== initialKillStreak;
+      const playtimeChanged = nextPlaytimeMins !== initialPlaytimeMins;
+      const balanceChanged = balance !== initialBalance;
+
+      if (!killsChanged && !deathsChanged && !streakChanged && !playtimeChanged && !balanceChanged) {
+        returnToParent = true;
+        try {
+          form.close();
+        } catch {
+          // Ignore if already closed
+        }
+        return;
+      }
+
+      const latestData = loadPlayerData(targetPlayerId);
+      if (!latestData) {
+        statusObs.setData('§cPlayer data is no longer available.');
+        return;
+      }
+
+      const conflicts: string[] = [];
+      if (killsChanged && Math.floor(latestData.kills) !== initialKills) {
+        conflicts.push('Kills');
+      }
+      if (deathsChanged && Math.floor(latestData.deaths) !== initialDeaths) {
+        conflicts.push('Deaths');
+      }
+      if (streakChanged && Math.floor(latestData.killStreak ?? 0) !== initialKillStreak) {
+        conflicts.push('Kill Streak');
+      }
+      if (playtimeChanged && latestData.totalPlayTime !== initialPlaytimeMs) {
+        conflicts.push('Playtime');
+      }
+      if (balanceChanged && latestData.balance !== initialBalance) {
+        conflicts.push('Balance');
+      }
+
+      if (conflicts.length > 0) {
+        statusObs.setData(`§cChanged concurrently: ${conflicts.join(', ')}. Reopen to refresh.`);
+        return;
+      }
+
+      if (balanceChanged) {
+        setPlayerBalance(targetPlayerId, balance);
+      }
+      if (killsChanged || deathsChanged || streakChanged || playtimeChanged) {
+        updatePlayerData(targetPlayerId, (d) => {
+          if (killsChanged) {
+            d.kills = nextKills;
+          }
+          if (deathsChanged) {
+            d.deaths = nextDeaths;
+          }
+          if (streakChanged) {
+            d.killStreak = nextKillStreak;
+          }
+          if (playtimeChanged) {
+            d.totalPlayTime = nextPlaytimeMins * 60000;
+          }
+        });
+      }
       player.sendMessage(`§aUpdated stats for ${targetName}.`);
       returnToParent = true;
       try {

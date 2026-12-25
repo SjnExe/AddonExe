@@ -51,6 +51,7 @@ describe('Menu Registry', () => {
 
       await ranksItem.action(player);
       expect(showMyStatsPanelSpy).toHaveBeenCalledTimes(1);
+      expect(showMyStatsPanelSpy).toHaveBeenCalledWith(player);
     }
   });
 
@@ -64,5 +65,17 @@ describe('Menu Registry', () => {
     expect(ids).toContain('staff_kit_admin');
     expect(ids).toContain('staff_daily_admin');
     expect(ids).toContain('staff_sidebar_admin');
+  });
+
+  it('hides content editors in staff_content hub from non-admins', () => {
+    const player = { id: 'player_1', isValid: true, hasTag: () => false } as never;
+    hasPermissionSpy.mockImplementation((_p, node: string) => node !== 'ui.panel.admin');
+
+    const contentItems = getMenuItemsForHub('staff_content', player);
+    const ids = contentItems.map((i) => i.id);
+    expect(ids).not.toContain('staff_shop_admin');
+    expect(ids).not.toContain('staff_kit_admin');
+    expect(ids).not.toContain('staff_daily_admin');
+    expect(ids).not.toContain('staff_sidebar_admin');
   });
 });

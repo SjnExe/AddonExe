@@ -261,7 +261,9 @@ const shopEditCommand: CustomCommand = {
       return executor.sendMessage(shopDisabled);
     }
     const { showShopManagementPanel } = await import('@features/economy/shop/ui/adminPanel.js');
-    await showShopManagementPanel(executor, 1);
+    await showShopManagementPanel(executor, 1, async () => {
+      await showPanel(executor, 'staffContentHub', {}, { resetHistory: true });
+    });
   },
 };
 

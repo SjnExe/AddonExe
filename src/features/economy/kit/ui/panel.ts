@@ -57,9 +57,14 @@ export async function showKitClaimPanel(player: mc.Player, page: number = 1): Pr
  *
  * @param player Admin player managing kits.
  * @param page Current pagination page (1-indexed).
+ * @param onBack Optional return callback when opened outside navigation history.
  * @returns Promise resolving when the form closes.
  */
-export async function showKitManagementPanel(player: mc.Player, page: number = 1): Promise<void> {
+export async function showKitManagementPanel(
+  player: mc.Player,
+  page: number = 1,
+  onBack?: () => Promise<void> | void,
+): Promise<void> {
   if (!hasPermission(player, 'ui.panel.admin')) {
     await showKitClaimPanel(player, page);
     return;
@@ -120,6 +125,10 @@ export async function showKitManagementPanel(player: mc.Player, page: number = 1
   );
 
   form.addBackButton(async () => {
+    if (onBack) {
+      await onBack();
+      return;
+    }
     const { navigateBack } = await import('@core/ui/uiManager.js');
     await navigateBack(player, 'staffContentHub');
   });
