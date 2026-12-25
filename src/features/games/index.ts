@@ -1,8 +1,11 @@
 import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
+import { clearBlackjackSession } from '@features/games/blackjack/manager.js';
+import { handleChannelGameMessage } from '@features/games/channelGames/manager.js';
 import { initializeCodebreaker } from '@features/games/codebreaker/manager.js';
 import { initializeCoinFlip } from '@features/games/coinflip/manager.js';
 import { initializeConnect4 } from '@features/games/connect4/manager.js';
-import { leaveGameChatChannel } from '@features/games/gameChat/manager.js';
+import { leaveGameChatChannel, registerChannelGameChatInterceptor } from '@features/games/gameChat/manager.js';
+import { loadGameLeaderboard } from '@features/games/leaderboard/manager.js';
 import { initializeMatchmaking } from '@features/games/matchmakingManager.js';
 import { initializeMinesweeper } from '@features/games/minesweeper/manager.js';
 import { initializeRps } from '@features/games/rps/manager.js';
@@ -37,9 +40,12 @@ export async function initialize(_isMigration: boolean): Promise<void> {
   initializeRps();
   initializeMinesweeper();
   initializeWordleMultiplayer();
+  loadGameLeaderboard();
+  registerChannelGameChatInterceptor((player, text) => handleChannelGameMessage(player.id, player.name, text));
 
   registerPlayerLeaveHandler((playerId) => {
     leaveGameChatChannel(playerId);
     clearPlayerWordleConfirmation(playerId);
+    clearBlackjackSession(playerId);
   });
 }
