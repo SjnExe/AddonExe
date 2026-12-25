@@ -1,5 +1,5 @@
 import { CommandExecutor, CustomCommand } from '@commands/commandManager.js';
-import { getPlayer, incrementPlayerBalance } from '@core/data/playerDataManager.js';
+import { getPlayer, incrementPlayerBalance, incrementPlayerBalanceWithDelta } from '@core/data/playerDataManager.js';
 import { hasPermission } from '@core/permissions/permissionEngine.js';
 import { sendMessage } from '@core/utils/messaging.js';
 import {
@@ -68,7 +68,15 @@ const pwarpCommand: CustomCommand = {
         return;
       }
       const [feeRaw, categoryRaw] = (args.extra ?? '').split(':');
-      const parsedFee = feeRaw ? Number(feeRaw) : 0;
+      let parsedFee = 0;
+      if (isNonEmptyString(feeRaw?.trim())) {
+        const candidateFee = Number(feeRaw.trim());
+        if (!Number.isInteger(candidateFee) || candidateFee < 0) {
+          sendMessage('§cVisit fee must be a non-negative whole number.', executor);
+          return;
+        }
+        parsedFee = candidateFee;
+      }
       const result = createPlayerWarp({
         name: targetName,
         ownerId: executor.id,
@@ -78,7 +86,7 @@ const pwarpCommand: CustomCommand = {
         y: executor.location.y,
         z: executor.location.z,
         category: categoryRaw,
-        visitFee: Number.isFinite(parsedFee) ? parsedFee : 0,
+        visitFee: parsedFee,
       });
       if (!result.ok || !isDefined(result.warp)) {
         sendMessage(`§c${result.error ?? 'Failed to create warp.'}`, executor);
@@ -114,6 +122,10 @@ const pwarpCommand: CustomCommand = {
     }
 
     // Default: treat action as warp name if 'go' was omitted
+    if (action === 'go' && !isNonEmptyString(targetName)) {
+      sendMessage('§cUsage: /pwarp go <name>', executor);
+      return;
+    }
     const warpName = action === 'go' ? targetName : action;
     const warp = getPlayerWarp(warpName);
     if (!isDefined(warp)) {
@@ -121,24 +133,48 @@ const pwarpCommand: CustomCommand = {
       return;
     }
 
-    if (warp.visitFee > 0 && warp.ownerId !== executor.id) {
+    const shouldChargeFee = warp.visitFee > 0 && warp.ownerId !== executor.id;
+    let chargedAmount = 0;
+    if (shouldChargeFee) {
       const balance = getPlayer(executor.id)?.balance ?? 0;
       if (balance < warp.visitFee) {
         sendMessage(`§cYou need ${warp.visitFee} to visit "${warp.name}".`, executor);
         return;
       }
-      incrementPlayerBalance(executor.id, -warp.visitFee);
-      incrementPlayerBalance(warp.ownerId, warp.visitFee);
+      const debitRes = incrementPlayerBalanceWithDelta(executor.id, -warp.visitFee);
+      if (!debitRes.success || Math.abs(debitRes.appliedDelta + warp.visitFee) > 0.001) {
+        if (debitRes.appliedDelta < 0) {
+          incrementPlayerBalance(executor.id, Math.abs(debitRes.appliedDelta));
+        }
+        sendMessage(`§cPayment failed for "${warp.name}". Teleport cancelled.`, executor);
+        return;
+      }
+      chargedAmount = Math.abs(debitRes.appliedDelta);
     }
 
     try {
       const dim = mc.world.getDimension(warp.dimensionId);
       executor.teleport({ x: warp.x, y: warp.y, z: warp.z }, { dimension: dim });
-      recordWarpVisit(warp.name);
-      sendMessage(`§aTeleported to player warp §b${warp.name}§a.`, executor);
     } catch (error: unknown) {
+      if (chargedAmount > 0) {
+        incrementPlayerBalance(executor.id, chargedAmount);
+      }
       sendMessage(`§cFailed to teleport to warp: ${String(error)}`, executor);
+      return;
     }
+
+    if (chargedAmount > 0) {
+      const creditRes = incrementPlayerBalanceWithDelta(warp.ownerId, chargedAmount);
+      if (!creditRes.success || Math.abs(creditRes.appliedDelta - chargedAmount) > 0.001) {
+        if (creditRes.appliedDelta > 0) {
+          incrementPlayerBalance(warp.ownerId, -creditRes.appliedDelta);
+        }
+        incrementPlayerBalance(executor.id, chargedAmount);
+      }
+    }
+
+    recordWarpVisit(warp.name);
+    sendMessage(`§aTeleported to player warp §b${warp.name}§a.`, executor);
   },
 };
 

@@ -83,7 +83,8 @@ export function getQuestPeriodKey(scope: QuestScope, now = Date.now()): string {
   if (scope === 'daily') {
     return `${date.getUTCFullYear()}-${date.getUTCMonth() + 1}-${date.getUTCDate()}`;
   }
-  const week = Math.floor(now / (7 * 86_400_000));
+  const mondayOffsetMs = 3 * 86_400_000;
+  const week = Math.floor((now + mondayOffsetMs) / (7 * 86_400_000));
   return `w-${week}`;
 }
 
@@ -94,8 +95,8 @@ export function getQuestPeriodKey(scope: QuestScope, now = Date.now()): string {
  */
 export function setQuestsConfig(config: Partial<QuestsConfig>): void {
   activeConfig = {
-    enabled: config.enabled ?? defaultQuestsConfig.enabled,
-    definitions: config.definitions ?? defaultQuestsConfig.definitions,
+    enabled: config.enabled ?? activeConfig.enabled,
+    definitions: config.definitions ?? activeConfig.definitions,
   };
 }
 
@@ -108,9 +109,12 @@ export function getQuestsConfig(): QuestsConfig {
   return activeConfig;
 }
 
+let questDirty = false;
+
 /** Loads persisted quest progress from storage. */
 export function loadQuestState(): void {
   playerQuests.clear();
+  questDirty = false;
   const data = storage.load<Record<string, Record<string, QuestProgress>>>();
   if (!isDefined(data) || typeof data !== 'object') {
     return;
@@ -128,7 +132,21 @@ export function loadQuestState(): void {
  * @returns True if storage saved successfully.
  */
 export function saveQuestState(): boolean {
-  return storage.save(Object.fromEntries(playerQuests.entries()));
+  const saved = storage.save(Object.fromEntries(playerQuests.entries()));
+  questDirty = !saved;
+  return saved;
+}
+
+/**
+ * Retries saving quest state when an earlier write failed.
+ *
+ * @returns True if clean or flushed successfully.
+ */
+export function flushQuestState(): boolean {
+  if (!questDirty) {
+    return true;
+  }
+  return saveQuestState();
 }
 
 /**
@@ -147,6 +165,7 @@ export function recordQuestEvent(playerId: string, eventType: string, amount = 1
   const record = playerQuests.get(playerId) ?? {};
   const newlyCompleted: QuestDefinition[] = [];
 
+  let changed = false;
   for (const def of activeConfig.definitions) {
     if (def.eventType !== eventType) {
       continue;
@@ -159,7 +178,11 @@ export function recordQuestEvent(playerId: string, eventType: string, amount = 1
         : { progress: 0, completed: false, claimed: false, periodKey };
 
     if (!entry.completed) {
-      entry.progress = Math.min(def.target, entry.progress + amount);
+      const nextProgress = Math.min(def.target, entry.progress + amount);
+      if (nextProgress !== entry.progress) {
+        changed = true;
+      }
+      entry.progress = nextProgress;
       if (entry.progress >= def.target) {
         entry.completed = true;
         newlyCompleted.push(def);
@@ -168,7 +191,10 @@ export function recordQuestEvent(playerId: string, eventType: string, amount = 1
     }
   }
 
-  playerQuests.set(playerId, record);
+  if (changed) {
+    playerQuests.set(playerId, record);
+    saveQuestState();
+  }
   return newlyCompleted;
 }
 
@@ -227,6 +253,31 @@ export function claimQuestReward(
   entry.claimed = true;
   record[def.id] = entry;
   playerQuests.set(playerId, record);
-  saveQuestState();
+  if (!saveQuestState()) {
+    entry.claimed = false;
+    return { ok: false, error: 'Failed to persist quest claim.' };
+  }
   return { ok: true, rewardMoney: def.rewardMoney };
+}
+
+/**
+ * Reverts a quest claim flag if reward payout fails after claiming.
+ *
+ * @param playerId Player ID whose claim should be reverted.
+ * @param questId Quest definition ID.
+ * @param now Current epoch timestamp in milliseconds.
+ * @returns True if the rollback persisted cleanly.
+ */
+export function unclaimQuestReward(playerId: string, questId: string, now = Date.now()): boolean {
+  const def = activeConfig.definitions.find((q) => q.id === questId);
+  const record = playerQuests.get(playerId);
+  if (!isDefined(def) || !isDefined(record)) {
+    return false;
+  }
+  const entry = record[def.id];
+  if (!isDefined(entry) || entry.periodKey !== getQuestPeriodKey(def.scope, now) || !entry.claimed) {
+    return false;
+  }
+  entry.claimed = false;
+  return saveQuestState();
 }

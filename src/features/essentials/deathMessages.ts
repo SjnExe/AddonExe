@@ -16,6 +16,9 @@ export function formatCustomDeathMessage(
   damageSource: mc.EntityDamageSource,
   killer?: mc.Player,
 ): string | undefined {
+  if (!deadPlayer.isValid) {
+    return undefined;
+  }
   const cfg = getConfig().playerInfo?.customDeathMessages;
   if (!cfg?.enabled) {
     return undefined;
@@ -47,7 +50,12 @@ export function formatCustomDeathMessage(
   let template: string | undefined;
   if (isDefined(killer) && killer.isValid && killer.id !== deadPlayer.id) {
     template = cfg.killedByPlayerMessage;
-  } else if (isNonEmptyString(cause) && isNonEmptyString(cfg.causeMessages?.[cause])) {
+  } else if (
+    isNonEmptyString(cause) &&
+    isDefined(cfg.causeMessages) &&
+    Object.prototype.hasOwnProperty.call(cfg.causeMessages, cause) &&
+    isNonEmptyString(cfg.causeMessages[cause])
+  ) {
     template = cfg.causeMessages[cause];
   } else if (isNonEmptyString(damagingEntityType)) {
     template = cfg.killedByEntityMessage;

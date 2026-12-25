@@ -154,7 +154,7 @@ describe('Lag Profiler', () => {
     } as unknown as mc.Dimension);
 
     const report = collectLagProfile(MinecraftDimensionTypes.Overworld, 2);
-    expect(report.totalEntities).toBe(5);
+    expect(report.totalEntities).toBe(4);
     expect(report.topEntityTypes).toEqual([
       { typeId: 'entity.item', count: 3 },
       { typeId: 'entity.zombie', count: 1 },
@@ -163,5 +163,22 @@ describe('Lag Profiler', () => {
       { chunkKey: '0,0', chunkX: 0, chunkZ: 0, count: 3 },
       { chunkKey: '-1,0', chunkX: -1, chunkZ: 0, count: 1 },
     ]);
+  });
+
+  it('falls back to default limit when NaN is provided', () => {
+    const entities = Array.from({ length: 7 }, (_, i) => ({
+      isValid: true,
+      typeId: `entity.type_${i}`,
+      location: { x: i * 16 + 1, y: 64, z: 0 },
+    }));
+    getDimensionSpy = spyOn(mc.world, 'getDimension').mockReturnValue({
+      id: MinecraftDimensionTypes.Overworld,
+      getEntities: () => entities,
+    } as unknown as mc.Dimension);
+
+    const report = collectLagProfile(MinecraftDimensionTypes.Overworld, Number.NaN);
+    expect(report.topEntityTypes).toHaveLength(5);
+    expect(report.topChunks).toHaveLength(5);
+    expect(report.totalEntities).toBe(7);
   });
 });

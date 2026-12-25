@@ -50,7 +50,7 @@ let state: TreasuryState = {
  * @param config Partial treasury configuration overrides.
  */
 export function setTreasuryConfig(config: Partial<TreasuryConfig>): void {
-  activeConfig = { ...defaultTreasuryConfig, ...config };
+  activeConfig = { ...activeConfig, ...config };
 }
 
 /**
@@ -67,10 +67,10 @@ export function loadTreasuryState(): void {
   const data = storage.load<TreasuryState>();
   if (isDefined(data) && typeof data === 'object' && isNumber(data.balance)) {
     state = {
-      balance: data.balance,
-      totalTaxCollected: isNumber(data.totalTaxCollected) ? data.totalTaxCollected : 0,
-      totalMinted: isNumber(data.totalMinted) ? data.totalMinted : 0,
-      totalEventPayouts: isNumber(data.totalEventPayouts) ? data.totalEventPayouts : 0,
+      balance: Math.max(0, data.balance),
+      totalTaxCollected: isNumber(data.totalTaxCollected) ? Math.max(0, data.totalTaxCollected) : 0,
+      totalMinted: isNumber(data.totalMinted) ? Math.max(0, data.totalMinted) : 0,
+      totalEventPayouts: isNumber(data.totalEventPayouts) ? Math.max(0, data.totalEventPayouts) : 0,
       entries: Array.isArray(data.entries) ? data.entries.slice(-maxLedgerEntries) : [],
     };
     return;
@@ -93,7 +93,7 @@ export function saveTreasuryState(): boolean {
  * @returns Treasury state copy including recent ledger entries.
  */
 export function getTreasurySnapshot(): TreasuryState {
-  return { ...state, entries: [...state.entries] };
+  return { ...state, entries: state.entries.map((entry) => ({ ...entry })) };
 }
 
 function appendEntry(type: TreasuryEntryType, amount: number, actor: string, reason: string): void {
@@ -131,10 +131,16 @@ export function mintToTreasury(amount: number, actor: string, reason: string): {
   if (!Number.isFinite(amount) || amount <= 0) {
     return { ok: false, error: 'Mint amount must be a positive number.' };
   }
+  const prevEntries = [...state.entries];
   state.balance += amount;
   state.totalMinted += amount;
   appendEntry('mint', amount, actor, reason);
-  saveTreasuryState();
+  if (!saveTreasuryState()) {
+    state.balance -= amount;
+    state.totalMinted -= amount;
+    state.entries = prevEntries;
+    return { ok: false, error: 'Failed to persist treasury mint.' };
+  }
   return { ok: true };
 }
 
@@ -153,9 +159,15 @@ export function withdrawForEvent(amount: number, actor: string, reason: string):
   if (state.balance < amount) {
     return { ok: false, error: `Insufficient treasury balance (${state.balance}).` };
   }
+  const prevEntries = [...state.entries];
   state.balance -= amount;
   state.totalEventPayouts += amount;
   appendEntry('eventPayout', amount, actor, reason);
-  saveTreasuryState();
+  if (!saveTreasuryState()) {
+    state.balance += amount;
+    state.totalEventPayouts -= amount;
+    state.entries = prevEntries;
+    return { ok: false, error: 'Failed to persist treasury withdrawal.' };
+  }
   return { ok: true };
 }

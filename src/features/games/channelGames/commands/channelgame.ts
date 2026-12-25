@@ -1,4 +1,5 @@
 import { CommandExecutor, CustomCommand } from '@commands/commandManager.js';
+import { getGamesConfig } from '@core/config/configurations.js';
 import { sendMessage } from '@core/utils/messaging.js';
 import {
   ChannelGameType,
@@ -33,6 +34,10 @@ const channelGameCommand: CustomCommand = {
     const action = (args.action ?? 'status').trim().toLowerCase();
     if (action === 'stop') {
       sendMessage(stopChannelGame() ? '§aStopped active channel game.' : '§eNo channel game running.', executor);
+      return;
+    }
+    if (!getGamesConfig().enabled) {
+      sendMessage('§cGames are currently disabled.', executor);
       return;
     }
     if (action === 'status') {

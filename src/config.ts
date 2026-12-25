@@ -71,6 +71,12 @@ export const config = {
   serverInfo: essentialsConfig.serverInfo,
   helpSystem: essentialsConfig.helpSystem,
   soundEvents: essentialsConfig.soundEvents,
+  pwarp: essentialsConfig.pwarp,
+  mobStacking: essentialsConfig.mobStacking,
+  quests: {
+    enabled: false,
+    definitions: [],
+  },
 };
 
 export default config;

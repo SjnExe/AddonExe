@@ -11,9 +11,11 @@ import {
 import { isFeatureActive } from '@core/services/featureManager.js';
 import { calculateTaxWithPolicy, formatCurrency, generateDisplayName } from '@core/utils/index.js';
 import { errorLog, infoLog } from '@core/utils/logger.js';
+import { recordTreasuryTax } from '@features/economy/treasury/manager.js';
 import { processBountyAndSteal, resolveKiller } from '@features/essentials/combat/manager.js';
 import { broadcastCustomDeathMessage } from '@features/essentials/deathMessages.js';
 import { handlePlayerDeathGrave } from '@features/essentials/graves/manager.js';
+import { recordQuestEvent } from '@features/gameplay/quests/manager.js';
 import { saveLastLocation } from '@features/teleport/utils.js';
 import { isDefined, isNumber } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
@@ -119,6 +121,9 @@ export function handleEntityDie(event: mc.EntityDieAfterEvent): void {
             });
             if (tax > 0) {
               incrementPlayerBalance(deadPlayer.id, -tax);
+              if (econCfg.treasury?.enabled === true) {
+                recordTreasuryTax(tax, 'deathTax');
+              }
               deadPlayer.sendMessage(
                 `§cYou lost §e${formatCurrency(tax)}§c to Death Tax! (Tip: Deposit money in the Bank to keep it safe)`,
               );
@@ -132,6 +137,8 @@ export function handleEntityDie(event: mc.EntityDieAfterEvent): void {
     if (!isDefined(killer) || !killer.isValid || !isFeatureActive('eco')) {
       return;
     }
+
+    recordQuestEvent(killer.id, 'mobKill', 1);
 
     const isCreativeOrSpectator =
       typeof killer.getGameMode === 'function' &&

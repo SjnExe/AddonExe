@@ -1,7 +1,12 @@
 import { CommandExecutor, CustomCommand } from '@commands/commandManager.js';
 import { incrementPlayerBalance } from '@core/data/playerDataManager.js';
 import { sendMessage } from '@core/utils/messaging.js';
-import { claimQuestReward, getPlayerQuestStatuses, getQuestsConfig } from '@features/gameplay/quests/manager.js';
+import {
+  claimQuestReward,
+  getPlayerQuestStatuses,
+  getQuestsConfig,
+  unclaimQuestReward,
+} from '@features/gameplay/quests/manager.js';
 import { isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 
@@ -43,7 +48,17 @@ const questsCommand: CustomCommand = {
       }
       const reward = result.rewardMoney ?? 0;
       if (reward > 0) {
-        incrementPlayerBalance(executor.id, reward);
+        const credited = incrementPlayerBalance(executor.id, reward);
+        if (!credited) {
+          const rolledBack = unclaimQuestReward(executor.id, questId);
+          sendMessage(
+            rolledBack
+              ? `§cFailed to credit reward for quest §b${questId}§c. Please try again later.`
+              : `§cFailed to credit reward for quest §b${questId}§c and rollback save is pending retry.`,
+            executor,
+          );
+          return;
+        }
       }
       sendMessage(`§aClaimed quest §b${questId}§a reward: §e${reward}`, executor);
       return;

@@ -82,6 +82,9 @@ export const gamesConfig = {
     guessCooldownSeconds: 2,
     guessLimit: 8,
   },
+  physicalEvents: {
+    enabled: false,
+  },
 };
 
 export type GamesConfig = typeof gamesConfig;

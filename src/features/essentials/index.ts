@@ -1,3 +1,4 @@
+import { getConfig } from '@core/config/configManager.js';
 import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
 import { clearPlayerAfkState } from '@features/essentials/afk/manager.js';
 import { initializeChunky } from '@features/essentials/chunky/manager.js';
@@ -14,6 +15,7 @@ import { initializeContainerLocks } from '@features/essentials/protection/contai
 import { initializeLandClaim } from '@features/essentials/protection/landclaim/manager.js';
 import { cleanupSpawnProtection, initializeSpawnProtection } from '@features/essentials/protection/spawnProtection.js';
 import { clearZoneSelection } from '@features/essentials/protection/zoneSelectionManager.js';
+import { loadPlayerWarps, setPlayerWarpConfig } from '@features/essentials/pwarp/manager.js';
 import { initializeSurvivalQoL } from '@features/essentials/survival/index.js';
 import { clearPlayerSafeBorderPosition, initializeWorldBorder } from '@features/essentials/worldBorder/manager.js';
 
@@ -32,6 +34,11 @@ export async function initialize(_isMigration: boolean) {
   initializeLandClaim();
   initializeSurvivalQoL();
   initializeLagSweeper();
+  const pwarpCfg = getConfig().pwarp;
+  if (pwarpCfg) {
+    setPlayerWarpConfig(pwarpCfg);
+  }
+  loadPlayerWarps();
   restartAnnouncer();
 
   registerPlayerLeaveHandler((playerId, playerName) => {

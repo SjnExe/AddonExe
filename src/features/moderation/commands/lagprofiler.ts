@@ -25,17 +25,20 @@ export interface LagProfilerReport {
  * @returns Aggregated entity and chunk count report.
  */
 export function collectLagProfile(dimensionId: string, limit = defaultResultLimit): LagProfilerReport {
-  const safeLimit = Math.max(1, Math.min(maxResultLimit, Math.floor(limit)));
+  const normalizedLimit = Number.isFinite(limit) ? Math.floor(limit) : defaultResultLimit;
+  const safeLimit = Math.max(1, Math.min(maxResultLimit, normalizedLimit));
   const dimension = mc.world.getDimension(dimensionId);
   const entities = dimension.getEntities();
 
   const typeCounts = new Map<string, number>();
   const chunkCounts = new Map<string, { chunkX: number; chunkZ: number; count: number }>();
+  let validEntities = 0;
 
   for (const entity of entities) {
     if (!entity.isValid) {
       continue;
     }
+    validEntities += 1;
     typeCounts.set(entity.typeId, (typeCounts.get(entity.typeId) ?? 0) + 1);
 
     const chunkX = Math.floor(entity.location.x / 16);
@@ -61,7 +64,7 @@ export function collectLagProfile(dimensionId: string, limit = defaultResultLimi
 
   return {
     dimensionId,
-    totalEntities: entities.length,
+    totalEntities: validEntities,
     topEntityTypes,
     topChunks,
   };

@@ -72,11 +72,41 @@ describe('Physical Event Games Manager', () => {
     expect(getArenaPreset('parkour')?.checkpoints.length).toBe(0);
   });
 
-  it('removes disconnected players from active events', () => {
+  it('removes disconnected players and clears scores/checkpoints', () => {
     setArenaPoint('koth', 'spawn', { dimensionId: MinecraftDimensionTypes.Overworld, x: 0, y: 64, z: 0 });
     startPhysicalEvent('koth', 'Admin');
     joinPhysicalEvent('p1', 'Alice');
+    addEventScore('p1', 50);
+    eliminateEventParticipant('p1');
+    // Online eliminated player cannot rejoin
+    expect(joinPhysicalEvent('p1', 'Alice').ok).toBeFalse();
+
     leavePhysicalEvent('p1');
-    expect(getActivePhysicalEvent()?.participants.size).toBe(0);
+    const active = getActivePhysicalEvent();
+    expect(active?.participants.size).toBe(0);
+    expect(active?.scores.has('p1')).toBeFalse();
+    expect(active?.checkpointProgress.has('p1')).toBeFalse();
+  });
+
+  it('rejects cross-dimension arena points and non-participant scoring', () => {
+    setArenaPoint('spleef', 'spawn', { dimensionId: MinecraftDimensionTypes.Overworld, x: 0, y: 64, z: 0 });
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy).toHaveBeenCalledWith({
+      spleef: {
+        type: 'spleef',
+        spawn: { dimensionId: MinecraftDimensionTypes.Overworld, x: 0.5, y: 64, z: 0.5 },
+        checkpoints: [],
+        zoneRadius: 8,
+      },
+    });
+    expect(() =>
+      setArenaPoint('spleef', 'pos1', { dimensionId: MinecraftDimensionTypes.Nether, x: 5, y: 64, z: 5 }),
+    ).toThrow();
+    expect(getArenaPreset('spleef')?.pos1).toBeUndefined();
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+
+    startPhysicalEvent('spleef', 'Admin');
+    expect(addEventScore('outsider', 100)).toBe(0);
+    expect(getActivePhysicalEvent()?.scores.has('outsider')).toBeFalse();
   });
 });

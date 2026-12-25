@@ -81,6 +81,16 @@ export interface EconomyConfig {
     enabled: boolean;
     maxEntriesPerPlayer: number;
   };
+  treasury?: {
+    enabled: boolean;
+  };
+  dynamicPricing?: {
+    enabled: boolean;
+    minMultiplier: number;
+    maxMultiplier: number;
+    stepPerUnit: number;
+    decayPerHour: number;
+  };
 }
 
 export const economyConfig: EconomyConfig = {
@@ -266,6 +276,16 @@ export const economyMainDefaults = {
     maxActiveFixedDeposits: 3,
     minFixedDepositAmount: 100,
     maxFixedDepositAmount: 100_000,
+  },
+  treasury: {
+    enabled: false,
+  },
+  dynamicPricing: {
+    enabled: false,
+    minMultiplier: 0.5,
+    maxMultiplier: 2,
+    stepPerUnit: 0.02,
+    decayPerHour: 0.1,
   },
 };
 

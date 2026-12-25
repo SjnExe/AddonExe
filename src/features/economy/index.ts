@@ -1,3 +1,4 @@
+import { getEconomyConfig } from '@core/config/configurations.js';
 import { consumeRecoveredEscrowPlayerIds } from '@core/data/escrowManager.js';
 import { getPlayerNameById, loadPlayerData } from '@core/data/playerDataManager.js';
 import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
@@ -15,6 +16,7 @@ import { loadLedger } from '@features/economy/ledger/manager.js';
 import { initializeBuyOrders } from '@features/economy/orders/manager.js';
 import { clearPlayerPlaytimeState, initializePlaytimeRewards } from '@features/economy/playtime/manager.js';
 import { clearPlayerTradeOffers } from '@features/economy/trade/manager.js';
+import { loadTreasuryState, setTreasuryConfig } from '@features/economy/treasury/manager.js';
 import { initializeVouchers } from '@features/economy/vouchers/manager.js';
 
 /**
@@ -28,6 +30,11 @@ export async function initialize(_isMigration: boolean) {
   loadChestShops();
   initializeJobs();
   loadLedger();
+  const treasuryCfg = getEconomyConfig().treasury;
+  if (treasuryCfg) {
+    setTreasuryConfig(treasuryCfg);
+  }
+  loadTreasuryState();
   initializeBuyOrders();
   initializeLeaderboard();
   initializeVouchers();

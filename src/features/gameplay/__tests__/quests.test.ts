@@ -64,6 +64,17 @@ describe('Configurable Quests & Achievements', () => {
     const day2 = Date.UTC(2026, 0, 2, 12, 0, 0);
 
     expect(recordQuestEvent('p1', 'blockBreak', 2, day1)).toEqual([]);
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy).toHaveBeenCalledWith({
+      p1: {
+        daily_mine: {
+          progress: 2,
+          completed: false,
+          claimed: false,
+          periodKey: '2026-1-1',
+        },
+      },
+    });
     expect(claimQuestReward('p1', 'daily_mine', day1).ok).toBeFalse();
 
     const completed = recordQuestEvent('p1', 'blockBreak', 2, day1);

@@ -59,10 +59,12 @@ export function computeMobStackMerge(
   sourceCount: number,
   maxStackSize: number,
 ): { merged: number; overflow: number } {
+  const safeTarget = Number.isInteger(targetCount) && targetCount >= 0 ? targetCount : 0;
+  const safeSource = Number.isInteger(sourceCount) && sourceCount >= 0 ? sourceCount : 0;
   if (!Number.isFinite(maxStackSize) || maxStackSize < 1) {
-    return { merged: targetCount, overflow: sourceCount };
+    return { merged: safeTarget, overflow: safeSource };
   }
-  const total = targetCount + sourceCount;
+  const total = safeTarget + safeSource;
   if (total <= maxStackSize) {
     return { merged: total, overflow: 0 };
   }
@@ -87,7 +89,7 @@ export function applyMobStackTag(
   },
   newCount: number,
 ): boolean {
-  if (!isDefined(entity) || !entity.isValid || newCount < 1) {
+  if (!isDefined(entity) || !entity.isValid || !Number.isInteger(newCount) || newCount < 1) {
     return false;
   }
   try {

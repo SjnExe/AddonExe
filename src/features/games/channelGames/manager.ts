@@ -189,6 +189,7 @@ export function handleChannelGameMessage(
     }
     if (input.length === 1 && /^[a-z]$/.test(input)) {
       if (game.guessed.has(input)) {
+        broadcastToGameChatChannel(`§7[GameChat:hangman] Letter §e${input}§7 was already guessed.`);
         return true;
       }
       game.guessed.add(input);
@@ -267,7 +268,7 @@ export function handleChannelGameMessage(
       broadcastToGameChatChannel(`§e[GameChat:dice] ${playerName} tied with §f${roll}§e!`);
     } else {
       recordGameResult('dice', playerId, playerName, 'loss', 0);
-      broadcastToGameChatChannel(`§c[GameChat:dice] ${playerName} rolled §f${roll} §cvhouse ${game.diceTarget}.`);
+      broadcastToGameChatChannel(`§c[GameChat:dice] ${playerName} rolled §f${roll} §cvs house ${game.diceTarget}.`);
     }
     return true;
   }

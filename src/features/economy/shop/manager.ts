@@ -3,12 +3,14 @@ import { getOrCreatePlayer, incrementPlayerBalance } from '@core/data/playerData
 import { getPlayerRanks, hasPermission } from '@core/permissions/permissionEngine.js';
 import { formatCurrency } from '@core/utils/index.js';
 import { errorLog } from '@core/utils/logger.js';
+import { getDynamicPrice, recordDynamicTrade } from '@features/economy/shop/dynamicPricing.js';
 import { items as allItems } from '@features/economy/shop/itemsConfig.js';
 import {
   calculateInventorySpaceForItem,
   countMatchingInventoryItems,
   resolveTradeItemMetadata,
 } from '@features/economy/tradeUtils.js';
+import { recordQuestEvent } from '@features/gameplay/quests/manager.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import { EntityComponentTypes, ItemComponentTypes } from '@minecraft/server';
 import * as mc from '@minecraft/server';
@@ -371,7 +373,12 @@ export function getPlayerShopItemPrice(player: mc.Player, shopItem: ItemInfo, ty
   }
 
   const calculatedPrice = basePrice * bestMultiplier;
-  return Math.round(calculatedPrice * 100) / 100;
+  const rounded = Math.round(calculatedPrice * 100) / 100;
+  const dynCfg = getEconomyConfig().dynamicPricing;
+  if (dynCfg?.enabled === true) {
+    return getDynamicPrice(rounded, shopItem.itemId, dynCfg);
+  }
+  return rounded;
 }
 
 /**
@@ -500,6 +507,11 @@ export function buyItem(player: mc.Player, itemId: string, quantity: number): Sh
     const delivered = finalQuantity - failedCount;
     if (delivered > 0) {
       recordDailyShopUsage(player, itemId, shopItem, 'buy', delivered);
+      const dynCfg = getEconomyConfig().dynamicPricing;
+      if (dynCfg?.enabled === true) {
+        recordDynamicTrade(shopItem.itemId, 'buy', delivered, dynCfg);
+      }
+      recordQuestEvent(player.id, 'trade', delivered);
     }
     const refund = Math.round(failedCount * buyPrice * 100) / 100;
     incrementPlayerBalance(player.id, refund);
@@ -509,7 +521,15 @@ export function buyItem(player: mc.Player, itemId: string, quantity: number): Sh
     };
   }
 
-  recordDailyShopUsage(player, itemId, shopItem, 'buy', finalQuantity - failedCount);
+  const totalPurchased = finalQuantity - failedCount;
+  recordDailyShopUsage(player, itemId, shopItem, 'buy', totalPurchased);
+  const dynCfg = getEconomyConfig().dynamicPricing;
+  if (dynCfg?.enabled === true && totalPurchased > 0) {
+    recordDynamicTrade(shopItem.itemId, 'buy', totalPurchased, dynCfg);
+  }
+  if (totalPurchased > 0) {
+    recordQuestEvent(player.id, 'trade', totalPurchased);
+  }
   return {
     success: true,
     message: `§2Successfully purchased ${finalQuantity}x ${shopItem.displayName ?? itemId} for §e${formatCurrency(finalCost)}§2.`,
@@ -651,6 +671,11 @@ export function sellItem(player: mc.Player, itemId: string, quantity: number): S
 
   // Success
   recordDailyShopUsage(player, itemId, shopItem, 'sell', targetQuantity);
+  const sellDynCfg = getEconomyConfig().dynamicPricing;
+  if (sellDynCfg?.enabled === true) {
+    recordDynamicTrade(shopItem.itemId, 'sell', targetQuantity, sellDynCfg);
+  }
+  recordQuestEvent(player.id, 'trade', targetQuantity);
   const totalGain = Math.round(sellPrice * targetQuantity * 100) / 100;
   incrementPlayerBalance(player.id, totalGain);
 

@@ -68,6 +68,9 @@ describe('Dynamic Shop Pricing', () => {
 
     // After 1 hour, decays 0.2 toward 1.0 -> 1.3
     expect(getDynamicMultiplier('diamond', enabledCfg, 3_600_000)).toBe(1.3);
+    // Backward clock skew must not inflate decay
+    expect(getDynamicMultiplier('diamond', enabledCfg, 1_000)).toBe(1.3);
+    expect(getDynamicMultiplier('diamond', enabledCfg, 3_600_000)).toBe(1.3);
     // Clamps cleanly at 1.0 when decay overshoots
     expect(applyMultiplierDecay(1.1, 3_600_000, 0.5)).toBe(1);
     expect(applyMultiplierDecay(0.85, 3_600_000, 0.5)).toBe(1);
