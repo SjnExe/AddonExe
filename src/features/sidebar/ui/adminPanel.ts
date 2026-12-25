@@ -21,6 +21,12 @@ const layoutLabels: Record<SidebarLayoutMode, string> = {
 
 const layoutKeys: SidebarLayoutMode[] = ['right', 'left', 'bottom', 'dual'];
 
+/**
+ * Displays the admin panel for configuring sidebar and HUD layouts.
+ *
+ * @param player Admin player managing sidebar settings.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showSidebarAdminPanel(player: mc.Player): Promise<void> {
   const config = getSidebarConfig();
   const isEnabled = config.enabled === true;
@@ -71,8 +77,8 @@ export async function showSidebarAdminPanel(player: mc.Player): Promise<void> {
     });
 
   form.addBackButton(async () => {
-    const { showConfigCategoryDetailPanel } = await import('@core/ui/panels/configPanel.js');
-    await showConfigCategoryDetailPanel(player, 'Visuals & UI');
+    const { navigateBack } = await import('@core/ui/uiManager.js');
+    await navigateBack(player, 'staffContentHub');
   });
 
   await form.show(player);

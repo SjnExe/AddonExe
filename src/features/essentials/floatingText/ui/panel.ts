@@ -1,4 +1,3 @@
-import { showStaffDashboardPanel } from '@core/ui/panels/adminPanel.js';
 import { formatLocation } from '@core/utils/index.js';
 import * as floatingTextManager from '@features/essentials/floatingText/manager.js';
 import { isDefined, isNonEmptyString, isNumber } from '@lib/guards.js';
@@ -7,6 +6,12 @@ import { MinecraftDimensionTypes } from '@minecraft/vanilla-data';
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 
+/**
+ * Displays the list of floating text holograms for staff management.
+ *
+ * @param player Staff player viewing the hologram list.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showFloatingTextListPanel(player: mc.Player): Promise<void> {
   const form = new ActionFormBuilder().title('Floating Text Manager');
   form.body('Select a floating text entry to manage.');
@@ -30,7 +35,8 @@ export async function showFloatingTextListPanel(player: mc.Player): Promise<void
   }
 
   form.addBackButton(async () => {
-    await showStaffDashboardPanel(player);
+    const { navigateBack } = await import('@core/ui/uiManager.js');
+    await navigateBack(player, 'staffWorldHub');
   });
 
   await form.show(player);

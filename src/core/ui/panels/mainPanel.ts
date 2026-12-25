@@ -2,6 +2,12 @@ import { getMenuItemsForHub, isMenuItemActive, MenuHubId } from '@core/ui/menuRe
 import { Player } from '@minecraft/server';
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 
+/** Optional display and navigation settings for hub menus. */
+export interface HubPanelOptions {
+  /** Custom callback executed when the Back button is pressed. */
+  onBack?: () => Promise<void>;
+}
+
 /**
  * Renders a standard dark theme multi-column category hub menu for a specific hub ID.
  *
@@ -9,6 +15,7 @@ import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
  * @param hubId Registered menu hub identifier.
  * @param titleText Display title shown in the form header.
  * @param bodyText Optional subtitle description displayed above buttons.
+ * @param options Optional navigation overrides.
  * @returns Promise resolving when the form closes.
  */
 export async function showHubPanel(
@@ -16,6 +23,7 @@ export async function showHubPanel(
   hubId: MenuHubId,
   titleText: string,
   bodyText?: string,
+  options?: HubPanelOptions,
 ): Promise<void> {
   const items = getMenuItemsForHub(hubId, player);
   const form = new ActionFormBuilder().grid(2).title(`§l§b${titleText}`);
@@ -33,7 +41,7 @@ export async function showHubPanel(
     form.button(buttonText, item.icon, async () => {
       if (!active) {
         player.sendMessage(`§cThe '${item.title}' feature is currently disabled.`);
-        await showHubPanel(player, hubId, titleText, bodyText);
+        await showHubPanel(player, hubId, titleText, bodyText, options);
         return;
       }
       await item.action(player);
@@ -42,12 +50,11 @@ export async function showHubPanel(
 
   if (hubId !== 'main') {
     form.addBackButton(async () => {
-      if (hubId.startsWith('staff_')) {
-        const { showPanel } = await import('@core/ui/uiManager.js');
-        await showPanel(player, 'staffHub');
-      } else {
-        await showMainPanel(player);
+      if (options?.onBack) {
+        await options.onBack();
+        return;
       }
+      await showMainPanel(player);
     });
   }
 
@@ -62,23 +69,46 @@ export async function showEconomyHub(player: Player): Promise<void> {
   await showHubPanel(player, 'economy', 'Economy & Commerce', 'Access shops, auctions, kits, bounties and transfers:');
 }
 
+/**
+ * Displays the Travel & Land hub menu.
+ *
+ * @param player Player viewing the hub.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showTeleportHub(player: Player): Promise<void> {
   await showHubPanel(
     player,
     'teleport',
-    'Teleportation & Travel',
-    'Access your homes, server warps, TPA requests, spawn, RTP, and /back:',
+    'Travel & Land',
+    'Access your homes, warps, TPA requests, spawn, RTP, /back, and claims:',
   );
 }
 
+/**
+ * Displays the Social & Community hub menu.
+ *
+ * @param player Player viewing the hub.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showSocialHub(player: Player): Promise<void> {
-  await showHubPanel(player, 'social', 'Social & Community', 'Manage friends, teams, online players and rank perks:');
+  await showHubPanel(player, 'social', 'Social & Community', 'Manage friends, teams, online players and vote polls:');
 }
 
 export async function showGamesHub(player: Player): Promise<void> {
   await showHubPanel(player, 'games', 'Mini-Games Hub', 'Select a game to play:');
 }
 
+/**
+ * Displays the Profile & Server Info hub menu.
+ *
+ * @param player Player viewing the hub.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showProfileHub(player: Player): Promise<void> {
-  await showHubPanel(player, 'profile', 'Profile & Server Info', 'View your stats and server information:');
+  await showHubPanel(
+    player,
+    'profile',
+    'Profile & Server Info',
+    'View your stats, ranks, HUD settings, rules and links:',
+  );
 }

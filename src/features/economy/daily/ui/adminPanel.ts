@@ -8,6 +8,12 @@ import { MinecraftItemTypes } from '@minecraft/vanilla-data';
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 
+/**
+ * Displays the Daily Rewards admin configuration panel.
+ *
+ * @param player Admin player managing daily rewards.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showDailyRewardsAdminPanel(player: mc.Player): Promise<void> {
   const config = getDailyRewardsConfig();
   const mainConfig = getConfig();
@@ -71,8 +77,8 @@ export async function showDailyRewardsAdminPanel(player: mc.Player): Promise<voi
   });
 
   form.addBackButton(async () => {
-    const { showConfigCategoryDetailPanel } = await import('@core/ui/panels/configPanel.js');
-    await showConfigCategoryDetailPanel(player, 'Economy');
+    const { navigateBack } = await import('@core/ui/uiManager.js');
+    await navigateBack(player, 'staffContentHub');
   });
 
   await form.show(player);
