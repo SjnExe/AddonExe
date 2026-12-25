@@ -3,9 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { MockConstructable } from '@core/__tests__/__mocks__/utils.js';
 import * as configManager from '@core/config/configManager.js';
 import { loadEconomyConfig } from '@core/config/configurations.js';
+import * as itemSerializer from '@core/data/itemSerializer.js';
 import * as playerDataManager from '@core/data/playerDataManager.js';
 import * as permissionEngine from '@core/permissions/permissionEngine.js';
-import utilitiesCommands from '@features/essentials/commands/utilities.js';
+import utilitiesCommands, {
+  clearPlayerTrashUndo,
+  recordTrashedItem,
+  restoreLastTrashedItem,
+} from '@features/essentials/commands/utilities.js';
 import * as mc from '@minecraft/server';
 import { EntityComponentTypes, ItemComponentTypes } from '@minecraft/server';
 import { MinecraftEnchantmentTypes, MinecraftItemTypes } from '@minecraft/vanilla-data';
@@ -210,5 +215,128 @@ describe('repairCommand', () => {
     expect(equipComponent.setEquipment).not.toHaveBeenCalled();
     expect(player.sendMessage).toHaveBeenCalledTimes(1);
     expect(player.sendMessage).toHaveBeenCalledWith('§cYou cannot remove a helmet cursed with Binding!');
+  });
+});
+
+describe('trashUndo', () => {
+  const PlayerMock = mc.Player as unknown as MockConstructable<mc.Player>;
+  const trashCommand = utilitiesCommands.find((c) => c.name === 'trash')!;
+  let player: mc.Player;
+  let addItemMock: ReturnType<typeof mock>;
+  let configSpy: ReturnType<typeof spyOn>;
+  let permSpy: ReturnType<typeof spyOn>;
+
+  function makeMockStack(typeId: string, amount: number): mc.ItemStack {
+    return {
+      typeId,
+      amount,
+      clone() {
+        return makeMockStack(typeId, amount);
+      },
+    } as unknown as mc.ItemStack;
+  }
+
+  beforeEach(() => {
+    player = new PlayerMock('p-trash', 'Steve');
+    player.isValid = true;
+    player.sendMessage = mock();
+    player.playSound = mock();
+
+    addItemMock = mock(() => undefined);
+    player.getComponent = mock((type: string) => {
+      if (type === EntityComponentTypes.Inventory) {
+        return { container: { size: 36, addItem: addItemMock } };
+      }
+      return undefined;
+    });
+
+    configSpy = spyOn(configManager, 'getConfig').mockReturnValue({
+      playerUtilities: { trashEnabled: true, trashUndoSeconds: 60 },
+    } as any);
+    permSpy = spyOn(permissionEngine, 'hasPermission').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    clearPlayerTrashUndo(player.id);
+    configSpy.mockRestore();
+    permSpy.mockRestore();
+  });
+
+  it('restores the most recently trashed item', () => {
+    recordTrashedItem(player.id, makeMockStack(MinecraftItemTypes.Diamond, 5), 'Diamond', 5, 60);
+    const res = restoreLastTrashedItem(player);
+    expect(res.success).toBe(true);
+    expect(res.message).toContain('Restored Diamond x5');
+    expect(addItemMock).toHaveBeenCalledTimes(1);
+    expect(addItemMock.mock.calls[0]?.[0]).toMatchObject({ typeId: MinecraftItemTypes.Diamond, amount: 5 });
+    expect(restoreLastTrashedItem(player).success).toBe(false);
+    expect(addItemMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns error when no undo entries exist or when undoSeconds is 0', () => {
+    recordTrashedItem(player.id, makeMockStack(MinecraftItemTypes.Dirt, 1), 'Dirt', 1, 0);
+    const res = restoreLastTrashedItem(player);
+    expect(res.success).toBe(false);
+    expect(res.message).toContain('No recently trashed items');
+    expect(addItemMock).toHaveBeenCalledTimes(0);
+  });
+
+  it('keeps the item in the undo buffer when inventory is full', () => {
+    addItemMock.mockReturnValue(makeMockStack(MinecraftItemTypes.Diamond, 5));
+    recordTrashedItem(player.id, makeMockStack(MinecraftItemTypes.Diamond, 5), 'Diamond', 5, 60);
+
+    const first = restoreLastTrashedItem(player);
+    expect(first.success).toBe(false);
+    expect(first.message).toContain('inventory is full');
+    expect(addItemMock).toHaveBeenCalledTimes(1);
+    expect(addItemMock.mock.calls[0]?.[0]).toMatchObject({ typeId: MinecraftItemTypes.Diamond, amount: 5 });
+
+    addItemMock.mockReturnValue(undefined);
+    const second = restoreLastTrashedItem(player);
+    expect(second.success).toBe(true);
+    expect(second.message).toContain('Restored Diamond x5');
+    expect(addItemMock).toHaveBeenCalledTimes(2);
+    expect(addItemMock.mock.calls[1]?.[0]).toMatchObject({ typeId: MinecraftItemTypes.Diamond, amount: 5 });
+  });
+
+  it('keeps leftovers in the undo buffer on partial restore', () => {
+    addItemMock.mockReturnValue(makeMockStack(MinecraftItemTypes.Diamond, 2));
+    recordTrashedItem(player.id, makeMockStack(MinecraftItemTypes.Diamond, 5), 'Diamond', 5, 60);
+
+    const partial = restoreLastTrashedItem(player);
+    expect(partial.success).toBe(true);
+    expect(partial.message).toContain('Partially restored Diamond x3');
+    expect(partial.message).toContain('2 remaining');
+    expect(addItemMock).toHaveBeenCalledTimes(1);
+    expect(addItemMock.mock.calls[0]?.[0]).toMatchObject({ typeId: MinecraftItemTypes.Diamond, amount: 5 });
+
+    addItemMock.mockReturnValue(undefined);
+    const rest = restoreLastTrashedItem(player);
+    expect(rest.success).toBe(true);
+    expect(rest.message).toContain('Restored Diamond x2');
+    expect(addItemMock).toHaveBeenCalledTimes(2);
+    expect(addItemMock.mock.calls[1]?.[0]).toMatchObject({ typeId: MinecraftItemTypes.Diamond, amount: 2 });
+  });
+
+  it('expires entries past their timeout', () => {
+    const nowSpy = spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      recordTrashedItem(player.id, makeMockStack(MinecraftItemTypes.Diamond, 1), 'Diamond', 1, 10);
+      nowSpy.mockReturnValue(1_011_000);
+      const res = restoreLastTrashedItem(player);
+      expect(res.success).toBe(false);
+      expect(res.message).toContain('No recently trashed items');
+      expect(addItemMock).toHaveBeenCalledTimes(0);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('routes /trash undo to restoreLastTrashedItem', async () => {
+    recordTrashedItem(player.id, makeMockStack(MinecraftItemTypes.Emerald, 3), 'Emerald', 3, 60);
+    await trashCommand.execute(player, { action: 'undo' });
+    expect(addItemMock).toHaveBeenCalledTimes(1);
+    expect(addItemMock.mock.calls[0]?.[0]).toMatchObject({ typeId: MinecraftItemTypes.Emerald, amount: 3 });
+    expect(player.sendMessage).toHaveBeenCalledWith(expect.stringContaining('Restored Emerald x3'));
   });
 });
