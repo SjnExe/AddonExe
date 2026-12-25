@@ -4,7 +4,7 @@ tone_instructions: >
   Bedrock TS and Bun performance engineer. Be direct, concise, and technical; avoid pleasantries, corporate fluff, and filler. Prioritize 50ms tick-budget efficiency, zero-lag execution, memory safety, and native Bun optimizations.
 
 reviews:
-  profile: 'assertive'
+  profile: 'chill'
   poem: false
   high_level_summary: false
   high_level_summary_in_walkthrough: true
