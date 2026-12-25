@@ -9,6 +9,7 @@ import cmdGame2048 from '../game2048/commands/game2048.js';
 import cmdGamechat from '../gameChat/commands/gamechat.js';
 import cmdGametop from '../leaderboard/commands/gametop.js';
 import cmdMinesweeper from '../minesweeper/commands/minesweeper.js';
+import cmdEventgame from '../physicalEvents/commands/eventgame.js';
 import cmdRps from '../rps/commands/rps.js';
 import cmdStaffRounds from '../staffRounds/commands/staffRounds.js';
 import cmdTictactoe from '../tictactoe/commands/tictactoe.js';
@@ -26,6 +27,7 @@ export const gamesCommands: CommandModule[] = [
   cmdGamechat,
   cmdGametop,
   cmdMinesweeper,
+  cmdEventgame,
   cmdRps,
   cmdStaffRounds,
   cmdTictactoe,

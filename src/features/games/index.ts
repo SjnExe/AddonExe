@@ -8,6 +8,7 @@ import { leaveGameChatChannel, registerChannelGameChatInterceptor } from '@featu
 import { loadGameLeaderboard } from '@features/games/leaderboard/manager.js';
 import { initializeMatchmaking } from '@features/games/matchmakingManager.js';
 import { initializeMinesweeper } from '@features/games/minesweeper/manager.js';
+import { leavePhysicalEvent, loadPhysicalEvents } from '@features/games/physicalEvents/manager.js';
 import { initializeRps } from '@features/games/rps/manager.js';
 import { initializeStaffRounds } from '@features/games/staffRounds/manager.js';
 import { initializeTicTacToe } from '@features/games/tictactoe/manager.js';
@@ -41,11 +42,13 @@ export async function initialize(_isMigration: boolean): Promise<void> {
   initializeMinesweeper();
   initializeWordleMultiplayer();
   loadGameLeaderboard();
+  loadPhysicalEvents();
   registerChannelGameChatInterceptor((player, text) => handleChannelGameMessage(player.id, player.name, text));
 
   registerPlayerLeaveHandler((playerId) => {
     leaveGameChatChannel(playerId);
     clearPlayerWordleConfirmation(playerId);
     clearBlackjackSession(playerId);
+    leavePhysicalEvent(playerId);
   });
 }
