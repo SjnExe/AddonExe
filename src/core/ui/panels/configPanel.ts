@@ -1,6 +1,5 @@
 import { resetConfigSection, updateMultipleConfig } from '@core/config/configManager.js';
-import { hasPermission } from '@core/permissions/permissionEngine.js';
-import { showPanel } from '@core/ui/uiManager.js';
+import { navigateBack, showPanel } from '@core/ui/uiManager.js';
 import { debugLog } from '@core/utils/logger.js';
 import { deepClone, getValueFromPath } from '@core/utils/objectUtils.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
@@ -46,22 +45,6 @@ export async function showConfigCategoryPanel(player: mc.Player, context: Record
   form.button('§l§6Find Configuration\n§r§7Search systems and settings', 'textures/ui/magnifyingGlass', () => {
     void showConfigSearchModal(player, { ...context, page });
   });
-
-  const totalPages = Math.ceil(categories.length / itemsPerPage);
-  if (page >= totalPages && hasPermission(player, 'ui.panel.owner')) {
-    form.button('§l§4Danger Zone & Backup', 'textures/ui/WarningGlyph', () => {
-      void showConfirmationDialog(player, {
-        title: 'Danger Zone',
-        body: 'Access server reset and config backup/restore parameters?',
-        onConfirm: async () => {
-          await showConfigResetPanel(player);
-        },
-        onCancel: async () => {
-          await showConfigCategoryPanel(player, { ...context, page });
-        },
-      });
-    });
-  }
 
   form.addPaginatedButtons(
     categories,
@@ -307,7 +290,7 @@ export async function showConfigResetPanel(player: mc.Player): Promise<void> {
     });
   }
   form.addBackButton(async () => {
-    await showConfigCategoryPanel(player, { page: 1 });
+    await navigateBack(player, 'staffConfigHub');
   });
   await form.show(player);
 }

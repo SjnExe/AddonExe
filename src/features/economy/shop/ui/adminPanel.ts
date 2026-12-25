@@ -93,8 +93,8 @@ export async function showShopManagementPanel(player: mc.Player, page: number = 
   );
 
   form.addBackButton(async () => {
-    const { showConfigCategoryPanel } = await import('@core/ui/panels/configPanel.js');
-    await showConfigCategoryPanel(player);
+    const { navigateBack } = await import('@core/ui/uiManager.js');
+    await navigateBack(player, 'staffContentHub');
   });
 
   await form.show(player);

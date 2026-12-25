@@ -11,6 +11,12 @@ import { CustomForm, DataDrivenScreenClosedReason, ObservableBoolean, Observable
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 
+/**
+ * Displays the legacy Server Info hub menu linking to stats, rules, and helpful links.
+ *
+ * @param player Player viewing the info panel.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showInfoPanel(player: mc.Player): Promise<void> {
   const form = new ActionFormBuilder().title('Info');
 
@@ -19,11 +25,11 @@ export async function showInfoPanel(player: mc.Player): Promise<void> {
   });
 
   form.button('Server Rules', 'textures/items/book_enchanted', async () => {
-    await showServerRulesPanel(player);
+    await showServerRulesPanel(player, 'info');
   });
 
   form.button('Helpful Links', 'textures/items/chain', async () => {
-    await showHelpfulLinksPanel(player);
+    await showHelpfulLinksPanel(player, 'info');
   });
 
   form.addBackButton(async () => {
@@ -33,7 +39,14 @@ export async function showInfoPanel(player: mc.Player): Promise<void> {
   await form.show(player);
 }
 
-export async function showServerRulesPanel(player: mc.Player): Promise<void> {
+/**
+ * Displays the configured server rules list with an optional admin management button.
+ *
+ * @param player Player viewing the rules.
+ * @param returnTo Originating panel identifier for the Back button.
+ * @returns Promise resolving when the form closes.
+ */
+export async function showServerRulesPanel(player: mc.Player, returnTo: 'profile' | 'info' = 'profile'): Promise<void> {
   const config = getConfig();
   const rules = config.serverInfo.rules;
   const isAdmin = hasPermission(player, 'ui.panel.admin');
@@ -54,13 +67,23 @@ export async function showServerRulesPanel(player: mc.Player): Promise<void> {
   }
 
   form.addBackButton(async () => {
-    await showPanel(player, 'profileHub');
+    await showPanel(player, returnTo === 'info' ? 'infoPanel' : 'profileHub');
   });
 
   await form.show(player);
 }
 
-export async function showHelpfulLinksPanel(player: mc.Player): Promise<void> {
+/**
+ * Displays the configured helpful links list with an optional admin management button.
+ *
+ * @param player Player viewing the links.
+ * @param returnTo Originating panel identifier for the Back button.
+ * @returns Promise resolving when the form closes.
+ */
+export async function showHelpfulLinksPanel(
+  player: mc.Player,
+  returnTo: 'profile' | 'info' = 'profile',
+): Promise<void> {
   const links = getHelpfulLinks();
   const isAdmin = hasPermission(player, 'ui.panel.admin');
 
@@ -80,7 +103,7 @@ export async function showHelpfulLinksPanel(player: mc.Player): Promise<void> {
   }
 
   form.addBackButton(async () => {
-    await showPanel(player, 'profileHub');
+    await showPanel(player, returnTo === 'info' ? 'infoPanel' : 'profileHub');
   });
 
   await form.show(player);

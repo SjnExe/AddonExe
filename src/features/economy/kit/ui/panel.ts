@@ -52,6 +52,13 @@ export async function showKitClaimPanel(player: mc.Player, page: number = 1): Pr
   await form.show(player);
 }
 
+/**
+ * Displays the paginated admin kit management panel.
+ *
+ * @param player Admin player managing kits.
+ * @param page Current pagination page (1-indexed).
+ * @returns Promise resolving when the form closes.
+ */
 export async function showKitManagementPanel(player: mc.Player, page: number = 1): Promise<void> {
   if (!hasPermission(player, 'ui.panel.admin')) {
     await showKitClaimPanel(player, page);
@@ -113,8 +120,8 @@ export async function showKitManagementPanel(player: mc.Player, page: number = 1
   );
 
   form.addBackButton(async () => {
-    const { showConfigCategoryPanel } = await import('@core/ui/panels/configPanel.js');
-    await showConfigCategoryPanel(player);
+    const { navigateBack } = await import('@core/ui/uiManager.js');
+    await navigateBack(player, 'staffContentHub');
   });
 
   await form.show(player);

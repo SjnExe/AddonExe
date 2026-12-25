@@ -29,6 +29,12 @@ function refreshOnlineNameTags(): void {
   }
 }
 
+/**
+ * Displays the admin panel for configuring server ranks and permissions.
+ *
+ * @param player Admin player managing ranks.
+ * @returns Promise resolving when the form closes.
+ */
 export async function showRankSystemConfigPanel(player: mc.Player): Promise<void> {
   const config = getRanksConfig();
   const sortedRanks = [...config.rankDefinitions].toSorted((a, b) => a.priority - b.priority);
@@ -72,8 +78,8 @@ export async function showRankSystemConfigPanel(player: mc.Player): Promise<void
   }
 
   form.addBackButton(async () => {
-    const { showConfigCategoryPanel } = await import('@core/ui/panels/configPanel.js');
-    await showConfigCategoryPanel(player);
+    const { navigateBack } = await import('@core/ui/uiManager.js');
+    await navigateBack(player, 'staffPlayerHub');
   });
 
   await form.show(player);
