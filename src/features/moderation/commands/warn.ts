@@ -5,6 +5,7 @@ import { soundError } from '@core/utils/constants.js';
 import { playSound, playSoundFromConfig, resolveTarget } from '@core/utils/index.js';
 import { sendMessage } from '@core/utils/messaging.js';
 import { getPunishmentLogs } from '@features/anticheat/logManager.js';
+import { evaluateWarnEscalation } from '@features/moderation/escalation.js';
 import { validateModerationTarget } from '@features/moderation/punishmentManager.js';
 import { setActionBarOverride } from '@features/sidebar/manager.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
@@ -68,6 +69,8 @@ export function warnPlayer(executor: CommandExecutor, target: mc.Player | undefi
   if (executor instanceof mc.Player) {
     playSoundFromConfig(executor, 'adminNotificationReceived');
   }
+
+  evaluateWarnEscalation(executor, target, warnCount, cleanReason);
 
   return true;
 }

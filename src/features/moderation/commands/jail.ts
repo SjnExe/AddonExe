@@ -1,4 +1,5 @@
 import { CommandExecutor, CustomCommand } from '@commands/commandManager.js';
+import { getConfig } from '@core/config/configManager.js';
 import { findPlayerByName } from '@core/data/playerCache.js';
 import { getPlayerIdByName, getPlayerNameById } from '@core/data/playerDataManager.js';
 import { parseDuration, playSound } from '@core/utils/index.js';
@@ -23,6 +24,7 @@ interface JailArgs {
   target?: mc.Player[];
   duration?: string;
   reason?: string;
+  muted?: boolean;
 }
 
 interface UnjailArgs {
@@ -42,6 +44,7 @@ export function jailPlayer(
   targetPlayer: mc.Player,
   duration: string | undefined,
   reason: string,
+  muted?: boolean,
 ): void {
   if (!validateModerationTarget(executor, targetPlayer.id, 'jail', true)) {
     return;
@@ -66,23 +69,27 @@ export function jailPlayer(
       }
     : undefined;
 
+  const isMuted = muted ?? getConfig().jail?.muteInmates === true;
+
   jailPlayerEntry({
     playerId: targetPlayer.id,
     playerName: targetPlayer.name,
     jailedBy: announcer,
     reason,
     expiresAt,
+    ...(isMuted ? { muted: true } : {}),
     ...(isDefined(returnLocation) ? { returnLocation } : {}),
   });
 
   teleportToJailLocation(targetPlayer, cell);
 
   const durationText = durationMs === Infinity ? 'permanently' : `for ${duration}`;
-  sendMessage(`§aSuccessfully jailed ${targetPlayer.name} ${durationText}. Reason: ${reason}`, executor);
+  const muteText = isMuted ? ' (muted)' : '';
+  sendMessage(`§aSuccessfully jailed ${targetPlayer.name} ${durationText}${muteText}. Reason: ${reason}`, executor);
   if (executor instanceof mc.Player) {
     playSound(executor, 'random.orb');
   }
-  sendMessage(`§cYou have been jailed ${durationText} by ${announcer}. Reason: ${reason}`, targetPlayer);
+  sendMessage(`§cYou have been jailed ${durationText}${muteText} by ${announcer}. Reason: ${reason}`, targetPlayer);
   playSound(targetPlayer, 'mob.villager.no');
 }
 
@@ -165,6 +172,7 @@ const jailCommand: CustomCommand = {
     { name: 'target', type: 'player' },
     { name: 'duration', type: 'string', optional: true },
     { name: 'reason', type: 'text', optional: true },
+    { name: 'muted', type: 'boolean', optional: true },
   ],
   execute: (executor: CommandExecutor, args: JailArgs) => {
     const targetPlayer = args.target?.[0];
@@ -179,7 +187,7 @@ const jailCommand: CustomCommand = {
       duration = undefined;
     }
 
-    jailPlayer(executor, targetPlayer, duration, isDefined(reason) ? reason : 'No reason provided.');
+    jailPlayer(executor, targetPlayer, duration, isDefined(reason) ? reason : 'No reason provided.', args.muted);
   },
 };
 

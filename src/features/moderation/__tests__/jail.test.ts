@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 
+import * as configManager from '@core/config/configManager.js';
 import * as playerCache from '@core/data/playerCache.js';
 import * as playerDataManager from '@core/data/playerDataManager.js';
 import { StorageManager } from '@core/data/storageManager.js';
@@ -11,6 +12,7 @@ import {
   getJailEntry,
   getJailLocation,
   getJailRadius,
+  isJailMuted,
   isPlayerJailed,
   jailPlayerEntry,
   loadJailState,
@@ -23,6 +25,7 @@ describe('Jail Manager & Commands', () => {
   let storedState: unknown;
   let saveSpy: ReturnType<typeof spyOn>;
   let loadSpy: ReturnType<typeof spyOn>;
+  let getConfigSpy: ReturnType<typeof spyOn>;
   let validateSpy: ReturnType<typeof spyOn>;
   let getIdSpy: ReturnType<typeof spyOn>;
   let getNameSpy: ReturnType<typeof spyOn>;
@@ -38,6 +41,7 @@ describe('Jail Manager & Commands', () => {
       return true;
     });
     loadSpy = spyOn(StorageManager.prototype, 'load').mockImplementation(() => storedState);
+    getConfigSpy = spyOn(configManager, 'getConfig').mockReturnValue({ jail: { muteInmates: false } } as never);
     validateSpy = spyOn(punishmentManager, 'validateModerationTarget').mockReturnValue(true);
     getIdSpy = spyOn(playerDataManager, 'getPlayerIdByName').mockReturnValue('target_1');
     getNameSpy = spyOn(playerDataManager, 'getPlayerNameById').mockReturnValue('BadPlayer');
@@ -51,6 +55,7 @@ describe('Jail Manager & Commands', () => {
   afterEach(() => {
     saveSpy.mockRestore();
     loadSpy.mockRestore();
+    getConfigSpy.mockRestore();
     validateSpy.mockRestore();
     getIdSpy.mockRestore();
     getNameSpy.mockRestore();
@@ -142,5 +147,42 @@ describe('Jail Manager & Commands', () => {
     expect(isPlayerJailed('target_1')).toBeFalse();
     expect(teleportMock).toHaveBeenCalledTimes(2);
     expect(teleportMock.mock.calls[1]?.[0]).toEqual({ x: 12, y: 65, z: -30 });
+  });
+
+  it('tracks muted inmates separately and respects expiration', () => {
+    setJailLocation({ dimensionId: MinecraftDimensionTypes.Overworld, x: 100, y: 70, z: 100 }, 5);
+    const executor = { sendMessage: mock() };
+    const target = {
+      id: 'target_1',
+      name: 'BadPlayer',
+      isValid: true,
+      location: { x: 0, y: 64, z: 0 },
+      dimension: { id: MinecraftDimensionTypes.Overworld },
+      teleport: teleportMock,
+      sendMessage: mock(),
+      playSound: mock(),
+    } as unknown as mc.Player;
+
+    jailPlayer(executor as never, target, '10m', 'Spam', true);
+    expect(isJailMuted('target_1')).toBeTrue();
+
+    jailPlayerEntry({
+      playerId: 'p_unmuted',
+      playerName: 'Quiet',
+      jailedBy: 'Admin',
+      reason: 'Timeout',
+      expiresAt: Date.now() + 60_000,
+    });
+    expect(isJailMuted('p_unmuted')).toBeFalse();
+
+    jailPlayerEntry({
+      playerId: 'p_expired_muted',
+      playerName: 'Old',
+      jailedBy: 'Admin',
+      reason: 'Old',
+      expiresAt: Date.now() - 1000,
+      muted: true,
+    });
+    expect(isJailMuted('p_expired_muted')).toBeFalse();
   });
 });

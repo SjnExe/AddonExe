@@ -14,6 +14,7 @@ import {
   sendStaffChatMessage,
   setStaffChatState,
 } from '@features/moderation/commands/staffchat.js';
+import { isJailMuted } from '@features/moderation/jailManager.js';
 import { getPunishment } from '@features/moderation/punishmentManager.js';
 import { isWatched } from '@features/moderation/watchManager.js';
 import { isPlayerIgnored } from '@features/social/ignore/manager.js';
@@ -106,6 +107,13 @@ export default function handleBeforeChatSend(event: mc.ChatSendBeforeEvent) {
         ? 'Permanently'
         : `Until: ${new Date(mute.expires).toLocaleString()}`;
     player.sendMessage(`§cYou are muted. ${durationStr}${reason}`);
+    return;
+  }
+
+  // Jail Mute Check
+  if (isJailMuted(player.id)) {
+    event.cancel = true;
+    player.sendMessage('§cYou are jailed and cannot chat while serving your sentence.');
     return;
   }
 

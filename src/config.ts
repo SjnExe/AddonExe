@@ -54,6 +54,8 @@ export const config = {
   clearLag: essentialsConfig.clearLag,
   reports: moderationMainDefaults.reports,
   chat: moderationMainDefaults.chat,
+  jail: moderationMainDefaults.jail,
+  escalation: moderationMainDefaults.escalation,
   combat: essentialsConfig.combat,
   announcements: essentialsConfig.announcements,
   dimensionLock: essentialsConfig.dimensionLock,

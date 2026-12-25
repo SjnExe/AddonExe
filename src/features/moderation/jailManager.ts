@@ -29,6 +29,8 @@ export interface JailEntry {
   reason: string;
   /** Epoch timestamp in milliseconds when the sentence expires, or `null` for permanent. */
   expiresAt: number | null;
+  /** Whether the inmate is blocked from sending chat messages while jailed. */
+  muted?: boolean;
   returnLocation?: JailLocation;
 }
 
@@ -163,6 +165,23 @@ export function getJailRadius(): number {
 export function isPlayerJailed(playerId: string): boolean {
   const entry = inmates.get(playerId);
   if (!isDefined(entry)) {
+    return false;
+  }
+  if (entry.expiresAt !== null && Date.now() >= entry.expiresAt) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Checks whether a player is actively jailed and muted from chatting.
+ *
+ * @param playerId Target player ID.
+ * @returns True if the player has an active jail sentence with chat mute enabled.
+ */
+export function isJailMuted(playerId: string): boolean {
+  const entry = inmates.get(playerId);
+  if (!isDefined(entry) || entry.muted !== true) {
     return false;
   }
   if (entry.expiresAt !== null && Date.now() >= entry.expiresAt) {
