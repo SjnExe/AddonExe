@@ -21,6 +21,7 @@ import cmdHelp from './help.js';
 import cmdItemCustomization from './itemCustomization.js';
 import cmdLinks from './links.js';
 import cmdPanel from './panel.js';
+import cmdPwarp from './pwarp.js';
 import cmdReload from './reload.js';
 import cmdRestart from './restart.js';
 import cmdRules from './rules.js';
@@ -49,6 +50,7 @@ export const essentialsCommands: CommandModule[] = [
   cmdItemCustomization,
   cmdLinks,
   cmdPanel,
+  cmdPwarp,
   cmdClaim,
   cmdLock,
   cmdZonewand,

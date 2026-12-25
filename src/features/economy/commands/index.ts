@@ -10,6 +10,7 @@ import cmdOrders from '../orders/commands/orders.js';
 import cmdPlaytime from '../playtime/commands/playtime.js';
 import cmdShop from '../shop/commands/shop.js';
 import cmdTrade from '../trade/commands/trade.js';
+import cmdTreasury from '../treasury/commands/treasury.js';
 import cmdVoucher from '../vouchers/commands/voucher.js';
 import cmdBalance from './balance.js';
 import cmdBottle from './bottle.js';
@@ -38,5 +39,6 @@ export const economyCommands: CommandModule[] = [
   cmdSetbalance,
   cmdShop,
   cmdTrade,
+  cmdTreasury,
   cmdVoucher,
 ];
