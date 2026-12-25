@@ -12,6 +12,7 @@ interface DropdownMeta {
 interface ToggleMeta {
   type: 'toggle';
   defaultValue: boolean;
+  onChange?: (val: boolean) => void;
 }
 
 interface SliderMeta {
@@ -58,14 +59,14 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
     key: K,
     label: string,
     defaultValue = false,
-    _onChange?: (val: boolean) => void,
+    onChange?: (val: boolean) => void,
   ): CustomFormBuilder<T & Record<K, boolean>> {
     this.currentValues[key] = defaultValue;
     this.controls.push({
       type: 'toggle',
       key,
       label,
-      meta: { type: 'toggle', defaultValue },
+      meta: { type: 'toggle', defaultValue, onChange },
     });
     return this as unknown as CustomFormBuilder<T & Record<K, boolean>>;
   }
@@ -199,6 +200,10 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
         if (typeof form.divider === 'function') {
           form.divider();
         }
+      } else if (ctrl.type === 'spacer') {
+        if (typeof form.label === 'function') {
+          form.label(' ');
+        }
       } else if (ctrl.type === 'button' && ctrl.onClick) {
         buttonCallbacks.push(ctrl.onClick);
         if (!effectiveSubmitText) {
@@ -228,7 +233,11 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
       }
 
       if (ctrl.meta.type === 'toggle') {
-        this.currentValues[ctrl.key] = Boolean(rawVal);
+        const nextVal = Boolean(rawVal);
+        this.currentValues[ctrl.key] = nextVal;
+        if (ctrl.meta.onChange && nextVal !== ctrl.meta.defaultValue) {
+          ctrl.meta.onChange(nextVal);
+        }
       } else if (ctrl.meta.type === 'slider') {
         this.currentValues[ctrl.key] = typeof rawVal === 'number' ? rawVal : ctrl.meta.defaultValue;
       } else if (ctrl.meta.type === 'textField') {

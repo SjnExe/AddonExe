@@ -13,6 +13,7 @@ export class ActionFormBuilder {
   private gridColumns: GridColumns = 2;
   private rawTitle = '';
   private totalButtonCount = 0;
+  private titleDirty = false;
 
   constructor() {
     this.form = new ActionFormData();
@@ -21,14 +22,14 @@ export class ActionFormBuilder {
 
   public title(titleText: string): this {
     this.rawTitle = escapeBedrockPercent(titleText);
-    this.applyTitleWithGrid();
+    this.titleDirty = true;
     return this;
   }
 
   public grid(columns: GridColumns): this {
     this.gridColumns = columns;
     if (this.rawTitle) {
-      this.applyTitleWithGrid();
+      this.titleDirty = true;
     }
     return this;
   }
@@ -125,6 +126,7 @@ export class ActionFormBuilder {
       this.form.button(safeText);
     }
     this.totalButtonCount++;
+    this.titleDirty = true;
     return this;
   }
 
@@ -137,6 +139,7 @@ export class ActionFormBuilder {
     }
 
     const buttonIndex = this.totalButtonCount++;
+    this.titleDirty = true;
     if (onClick) {
       this.callbacks.set(buttonIndex, onClick);
     }
@@ -149,8 +152,9 @@ export class ActionFormBuilder {
   }
 
   public async show(player: Player, options?: UiWaitOptions): Promise<ActionFormResponse> {
-    if (this.rawTitle) {
+    if (this.rawTitle && this.titleDirty) {
       this.applyTitleWithGrid();
+      this.titleDirty = false;
     }
     const response = (await uiWait(player, this.form, options)) as ActionFormResponse;
 

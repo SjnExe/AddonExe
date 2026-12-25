@@ -12,6 +12,7 @@ import { getBounty } from '@features/economy/bounty/manager.js';
 import { saveLastLocation, teleportPlayerWithTransition } from '@features/teleport/utils.js';
 import { isDefined, isNumber } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
+import { CustomForm } from '@minecraft/server-ui';
 import { ActionFormBuilder } from '@ui/builders/actionFormBuilder.js';
 import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 
@@ -19,6 +20,26 @@ import { CustomFormBuilder } from '@ui/builders/customFormBuilder.js';
 export interface PlayerPanelOptions {
   /** Custom callback executed when the player presses the Back button. */
   onBack?: () => Promise<void>;
+}
+
+/**
+ * Safely reads and formats a player's ping in milliseconds.
+ *
+ * @param player Target online player instance.
+ * @returns Formatted ping string (e.g. "42ms") or undefined if unavailable.
+ */
+function formatPlayerPing(player: mc.Player): string | undefined {
+  try {
+    if (typeof player.getPing === 'function') {
+      const ping = player.getPing();
+      if (isNumber(ping) && !Number.isNaN(ping) && ping >= 0) {
+        return `${Math.floor(ping)}ms`;
+      }
+    }
+  } catch {
+    // Ignore native lookup failure if player disconnected concurrently
+  }
+  return undefined;
 }
 
 async function showPaginatedOnlinePlayers(
@@ -40,17 +61,8 @@ async function showPaginatedOnlinePlayers(
       const rankText = targetRank.chatFormatting?.prefixText
         ? `[${targetRank.chatFormatting.prefixText}]`
         : `[${targetRank.name}]`;
-      let pingText = '';
-      try {
-        if (typeof p.getPing === 'function') {
-          const ping = p.getPing();
-          if (isNumber(ping) && !Number.isNaN(ping) && ping >= 0) {
-            pingText = ` §8| §b${Math.floor(ping)}ms`;
-          }
-        }
-      } catch {
-        // Ignore
-      }
+      const ping = formatPlayerPing(p);
+      const pingText = ping ? ` §8| §b${ping}` : '';
       formBuilder.button(`${p.name}\n§r${rankText}${pingText}`, getPlayerIcon(p), () => {
         void showPlayerActionsPanel(player, p.id, p.name, {
           onBack: () => onPageChange(page),
@@ -187,17 +199,7 @@ export async function showPlayerActionsPanel(
   const onlineTarget = getPlayerFromCache(targetPlayerId);
 
   if (isDefined(onlineTarget)) {
-    let pingDisplay = 'Unknown';
-    try {
-      if (typeof onlineTarget.getPing === 'function') {
-        const ping = onlineTarget.getPing();
-        if (isNumber(ping) && !Number.isNaN(ping) && ping >= 0) {
-          pingDisplay = `${Math.floor(ping)}ms`;
-        }
-      }
-    } catch {
-      // Ignore
-    }
+    const pingDisplay = formatPlayerPing(onlineTarget) ?? 'Unknown';
     form.body(`§7Status: §aOnline §8| §7Ping: §b${pingDisplay}`);
   } else {
     form.body('§7Status: §cOffline');
@@ -215,7 +217,9 @@ export async function showPlayerActionsPanel(
     }
     form.button('Manage Stats', 'textures/blocks/scaffolding_top', async () => {
       const { showStatsPanel } = await import('@core/ui/panels/statsPanel.js');
-      await showStatsPanel(player, targetPlayerId);
+      await showStatsPanel(player, targetPlayerId, {
+        onBack: () => showPlayerActionsPanel(player, targetPlayerId, targetPlayerName, options),
+      });
     });
     form.button('See Inventory', 'textures/ui/icon_recipe_equipment', async () => {
       const { showInventoryPanel } = await import('@core/ui/panels/inventoryPanel.js');
@@ -320,63 +324,68 @@ export async function showPlayerActionsPanel(
 }
 
 /**
- * Displays the requesting player's personal statistics summary.
+ * Displays the requesting player's personal statistics summary using modern CustomForm layout elements.
  *
  * @param player Player viewing their own statistics.
  * @param options Optional navigation context.
  * @returns Promise resolving when the panel closes.
  */
 export async function showMyStatsPanel(player: mc.Player, options?: PlayerPanelOptions): Promise<void> {
-  const form = new ActionFormBuilder().title('Your Stats');
   const data = loadPlayerData(player.id);
+  const form = new CustomForm(player, '§l§bYour Stats', { topCloseButtonVisible: true });
+  let backPressed = false;
 
   if (data) {
     const rank = getPlayerRank(player, getConfig());
     const rankDisplay = rank.chatFormatting?.prefixText ?? rank.nametagPrefix ?? rank.name;
-    let pingDisplay = '';
-    try {
-      if (typeof player.getPing === 'function') {
-        const ping = player.getPing();
-        if (isNumber(ping) && !Number.isNaN(ping) && ping >= 0) {
-          pingDisplay = ` §8| §3Ping: §b${Math.floor(ping)}ms`;
-        }
-      }
-    } catch {
-      // Ignore
-    }
+    const ping = formatPlayerPing(player);
+    const pingDisplay = ping ? ` §8| §3Ping: §b${ping}` : '';
     const kdr = data.deaths === 0 ? data.kills.toFixed(2) : (data.kills / data.deaths).toFixed(2);
     const savings = data.bank?.savingsBalance ?? 0;
     const fdTotal = (data.bank?.fixedDeposits ?? []).reduce((sum, fd) => sum + fd.principal, 0);
-    form.button(
-      `§2Wallet: §r${formatCurrency(data.balance)}\n§7Bank: §b${formatCurrency(savings)} §8| §7FD: §6${formatCurrency(fdTotal)}`,
-      'textures/items/emerald',
-    );
-    form.button(`§6Rank: §r${rankDisplay}${pingDisplay}`, 'textures/ui/permissions_op_crown');
-    form.button(
-      `§bPlaytime: §r${formatDuration(data.totalPlayTime)}\n§7Daily Streak: §e${data.dailyStreak ?? 0}d`,
-      'textures/items/clock_item',
-    );
-    form.button(`§cKills: §r${data.kills} §8| §7Streak: §6${data.killStreak ?? 0}`, 'textures/items/iron_sword');
-    form.button(`§4Deaths: §r${data.deaths} §8| §7KDR: §b${kdr}`, 'textures/items/mourner_pottery_sherd');
+
     const msWins = data.gameStats?.minesweeper?.wins ?? 0;
     const tttWins = data.gameStats?.ttt?.wins ?? 0;
     const rpsWins = data.gameStats?.rps?.wins ?? 0;
     const wrdWins = data.gameStats?.wordle?.wins ?? 0;
     const c4Wins = data.gameStats?.connect4?.wins ?? 0;
     const best2048 = data.gameStats?.game2048?.bestTile ?? 0;
-    form.button(
-      `§bMini-Game Stats\n§7MS:${msWins} TTT:${tttWins} C4:${c4Wins} RPS:${rpsWins} WRD:${wrdWins} 2048:${best2048}`,
-      'textures/ui/controller_glyph_color',
-    );
+
+    form
+      .header('§l§6Profile & Economy')
+      .label(`§6Rank: §r${rankDisplay}${pingDisplay}`)
+      .label(`§2Wallet: §r${formatCurrency(data.balance)}`)
+      .label(`§7Bank: §b${formatCurrency(savings)} §8| §7FD: §6${formatCurrency(fdTotal)}`)
+      .divider()
+      .header('§l§cActivity & Combat')
+      .label(`§bPlaytime: §r${formatDuration(data.totalPlayTime)} §8| §7Daily Streak: §e${data.dailyStreak ?? 0}d`)
+      .label(`§cKills: §r${data.kills} §8| §7Streak: §6${data.killStreak ?? 0}`)
+      .label(`§4Deaths: §r${data.deaths} §8| §7KDR: §b${kdr}`)
+      .divider()
+      .header('§l§aMini-Game Records')
+      .label(`§7MS: §f${msWins}  §7TTT: §f${tttWins}  §7C4: §f${c4Wins}`)
+      .label(`§7RPS: §f${rpsWins}  §7WRD: §f${wrdWins}  §72048 Best: §f${best2048}`);
+  } else {
+    form.label('§cUnable to load player statistics.');
   }
 
-  form.addBackButton(async () => {
+  form.divider().button('§cBack', () => {
+    backPressed = true;
+    try {
+      form.close();
+    } catch {
+      // Ignore if already closed
+    }
+  });
+  form.closeButton();
+
+  await form.show();
+
+  if (backPressed && player.isValid) {
     if (options?.onBack) {
       await options.onBack();
     } else {
       await showPanel(player, 'profileHub');
     }
-  });
-
-  await form.show(player);
+  }
 }
