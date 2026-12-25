@@ -161,7 +161,8 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
 
   public async show(player: Player, options?: UiWaitOptions): Promise<T | undefined> {
     const form = new ModalFormData().title(escapeBedrockPercent(this.titleText));
-    const valueControlOrder: ControlItem[] = [];
+    const valueControlOrder: { ctrl: ControlItem; slot: number }[] = [];
+    let formSlot = 0;
     const buttonCallbacks: (() => void | Promise<void>)[] = [];
     let effectiveSubmitText = this.submitText;
 
@@ -169,40 +170,44 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
       const safeLabel = escapeBedrockPercent(ctrl.label ?? '');
       if (ctrl.type === 'toggle' && ctrl.meta?.type === 'toggle') {
         form.toggle(safeLabel, { defaultValue: ctrl.meta.defaultValue });
-        valueControlOrder.push(ctrl);
+        valueControlOrder.push({ ctrl, slot: formSlot++ });
       } else if (ctrl.type === 'slider' && ctrl.meta?.type === 'slider') {
         form.slider(safeLabel, ctrl.meta.min, ctrl.meta.max, {
           valueStep: ctrl.meta.step,
           defaultValue: ctrl.meta.defaultValue,
         });
-        valueControlOrder.push(ctrl);
+        valueControlOrder.push({ ctrl, slot: formSlot++ });
       } else if (ctrl.type === 'dropdown' && ctrl.meta?.type === 'dropdown') {
         form.dropdown(
           safeLabel,
           ctrl.meta.options.map((o) => escapeBedrockPercent(o)),
           { defaultValueIndex: ctrl.meta.defaultValueIndex },
         );
-        valueControlOrder.push(ctrl);
+        valueControlOrder.push({ ctrl, slot: formSlot++ });
       } else if (ctrl.type === 'textField' && ctrl.meta?.type === 'textField') {
         form.textField(safeLabel, escapeBedrockPercent(ctrl.meta.placeholderText), {
           defaultValue: ctrl.meta.defaultValue,
         });
-        valueControlOrder.push(ctrl);
+        valueControlOrder.push({ ctrl, slot: formSlot++ });
       } else if (ctrl.type === 'header') {
         if (typeof form.header === 'function') {
           form.header(safeLabel);
+          formSlot++;
         }
       } else if (ctrl.type === 'label') {
         if (typeof form.label === 'function') {
           form.label(safeLabel);
+          formSlot++;
         }
       } else if (ctrl.type === 'divider') {
         if (typeof form.divider === 'function') {
           form.divider();
+          formSlot++;
         }
       } else if (ctrl.type === 'spacer') {
         if (typeof form.label === 'function') {
           form.label(' ');
+          formSlot++;
         }
       } else if (ctrl.type === 'button' && ctrl.onClick) {
         buttonCallbacks.push(ctrl.onClick);
@@ -222,11 +227,9 @@ export class CustomFormBuilder<T extends Record<string, unknown> = Record<string
     }
 
     const rawValues = response.formValues;
-    let valIdx = 0;
 
-    for (const ctrl of valueControlOrder) {
-      const rawVal = rawValues[valIdx];
-      valIdx++;
+    for (const { ctrl, slot } of valueControlOrder) {
+      const rawVal = rawValues[slot];
 
       if (!ctrl.key || !ctrl.meta) {
         continue;

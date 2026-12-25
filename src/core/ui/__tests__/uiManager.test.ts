@@ -56,6 +56,8 @@ describe('uiManager & components', () => {
 
     await navigateBack(player);
     expect(showEconomyHubSpy).toHaveBeenCalledTimes(2);
+    expect(showEconomyHubSpy).toHaveBeenNthCalledWith(1, player);
+    expect(showEconomyHubSpy).toHaveBeenNthCalledWith(2, player);
     expect(getNavigationDepth('p1')).toBe(2);
   });
 
@@ -68,6 +70,8 @@ describe('uiManager & components', () => {
     expect(getNavigationDepth('p1')).toBe(3);
 
     await showPanel(player, 'mainPanel');
+    expect(showMainPanelSpy).toHaveBeenCalledTimes(2);
+    expect(showMainPanelSpy).toHaveBeenNthCalledWith(2, player);
     expect(getNavigationDepth('p1')).toBe(1);
   });
 
@@ -76,6 +80,7 @@ describe('uiManager & components', () => {
 
     await navigateBack(player, 'economyHub');
     expect(showEconomyHubSpy).toHaveBeenCalledTimes(1);
+    expect(showEconomyHubSpy).toHaveBeenCalledWith(player);
   });
 
   it('clears navigation history when clearPlayerUiTimestamp is called', async () => {

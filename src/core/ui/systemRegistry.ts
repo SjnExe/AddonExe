@@ -27,6 +27,25 @@ export interface SystemDefinition {
 
 let cachedSystemRegistry: SystemDefinition[] | undefined;
 
+async function returnFromConfigContext(
+  player: import('@minecraft/server').Player,
+  context?: Record<string, unknown>,
+): Promise<void> {
+  if (!player.isValid) {
+    return;
+  }
+  if (typeof context?.onReturn === 'function') {
+    await (context.onReturn as (p: import('@minecraft/server').Player) => Promise<void> | void)(player);
+    return;
+  }
+  const { showConfigCategoryDetailPanel, showConfigCategoryPanel } = await import('@core/ui/panels/configPanel.js');
+  if (isNonEmptyString(context?.category)) {
+    await showConfigCategoryDetailPanel(player, context.category, context);
+    return;
+  }
+  await showConfigCategoryPanel(player, context);
+}
+
 /**
  * Retrieves the registered system definitions for in-game configuration panels.
  *
@@ -55,9 +74,9 @@ export function getSystemRegistry(): SystemDefinition[] {
       }
       if (schema.id === 'sidebar') {
         def.isSimpleConfig = false;
-        def.showFunction = async (player) => {
+        def.showFunction = async (player, context) => {
           const { showSidebarAdminPanel } = await import('@features/sidebar/ui/adminPanel.js');
-          await showSidebarAdminPanel(player);
+          await showSidebarAdminPanel(player, () => returnFromConfigContext(player, context));
         };
       }
       if (schema.id === 'gameplay') {
@@ -74,9 +93,9 @@ export function getSystemRegistry(): SystemDefinition[] {
       id: 'shop',
       title: 'Shop System',
       icon: 'textures/items/emerald',
-      showFunction: async (player) => {
+      showFunction: async (player, context) => {
         const { showShopManagementPanel } = await import('@features/economy/shop/ui/adminPanel.js');
-        await showShopManagementPanel(player);
+        await showShopManagementPanel(player, 1, () => returnFromConfigContext(player, context));
       },
       category: 'Economy',
       isSimpleConfig: false,
@@ -86,9 +105,9 @@ export function getSystemRegistry(): SystemDefinition[] {
       id: 'kits',
       title: 'Kit System',
       icon: 'textures/ui/icon_recipe_equipment',
-      showFunction: async (player) => {
+      showFunction: async (player, context) => {
         const { showKitManagementPanel } = await import('@features/economy/kit/ui/panel.js');
-        await showKitManagementPanel(player);
+        await showKitManagementPanel(player, 1, () => returnFromConfigContext(player, context));
       },
       category: 'Economy',
       isSimpleConfig: false,
@@ -97,9 +116,9 @@ export function getSystemRegistry(): SystemDefinition[] {
       id: 'ranks',
       title: 'Rank System',
       icon: 'textures/ui/permissions_member_star.png',
-      showFunction: async (player) => {
+      showFunction: async (player, context) => {
         const { showRankSystemConfigPanel } = await import('@features/ranks/ui/adminPanel.js');
-        await showRankSystemConfigPanel(player);
+        await showRankSystemConfigPanel(player, () => returnFromConfigContext(player, context));
       },
       category: 'Visuals & UI',
       isSimpleConfig: false,
@@ -163,9 +182,9 @@ export function getSystemRegistry(): SystemDefinition[] {
       id: 'daily_rewards_editor',
       title: 'Daily Rewards Tier Editor',
       icon: 'textures/ui/gift_square',
-      showFunction: async (player) => {
+      showFunction: async (player, context) => {
         const { showDailyRewardsAdminPanel } = await import('@features/economy/daily/ui/adminPanel.js');
-        await showDailyRewardsAdminPanel(player);
+        await showDailyRewardsAdminPanel(player, () => returnFromConfigContext(player, context));
       },
       category: 'Economy',
       isSimpleConfig: false,
