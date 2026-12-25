@@ -1,7 +1,9 @@
 import { StorageManager } from '@core/data/storageManager.js';
-import { isDefined, isNumber } from '@lib/guards.js';
+import { recordGameResult } from '@features/games/leaderboard/manager.js';
+import { isDefined, isNonEmptyString, isNumber } from '@lib/guards.js';
 
 const storage = new StorageManager('exe:physicalEvents');
+const maxCheckpointsPerPreset = 50;
 
 /** Supported in-world physical game types with staff-friendly setup. */
 export type PhysicalGameType = 'parkour' | 'spleef' | 'koth' | 'hidenseek' | 'hunt' | 'floorislava' | 'hotpotato';
@@ -51,6 +53,24 @@ export const physicalGameTypes: PhysicalGameType[] = [
 const presets = new Map<PhysicalGameType, PhysicalArenaPreset>();
 let activeEvent: ActivePhysicalEvent | undefined;
 
+const physicalGameTypeSet = new Set<string>(physicalGameTypes);
+
+function isValidEventLocation(loc: unknown): loc is EventLocation {
+  if (!isDefined(loc) || typeof loc !== 'object') {
+    return false;
+  }
+  const candidate = loc as Partial<EventLocation>;
+  return (
+    isNonEmptyString(candidate.dimensionId) &&
+    isNumber(candidate.x) &&
+    Number.isFinite(candidate.x) &&
+    isNumber(candidate.y) &&
+    Number.isFinite(candidate.y) &&
+    isNumber(candidate.z) &&
+    Number.isFinite(candidate.z)
+  );
+}
+
 /**
  * Checks whether a string is a valid physical game identifier.
  *
@@ -58,7 +78,7 @@ let activeEvent: ActivePhysicalEvent | undefined;
  * @returns True if supported.
  */
 export function isPhysicalGameType(value: string): value is PhysicalGameType {
-  return physicalGameTypes.includes(value as PhysicalGameType);
+  return physicalGameTypeSet.has(value);
 }
 
 /** Loads persisted physical arena presets from storage. */
@@ -72,10 +92,12 @@ export function loadPhysicalEvents(): void {
     if (isPhysicalGameType(key) && isDefined(preset) && typeof preset === 'object') {
       presets.set(key, {
         type: key,
-        ...(isDefined(preset.spawn) ? { spawn: preset.spawn } : {}),
-        ...(isDefined(preset.pos1) ? { pos1: preset.pos1 } : {}),
-        ...(isDefined(preset.pos2) ? { pos2: preset.pos2 } : {}),
-        checkpoints: Array.isArray(preset.checkpoints) ? preset.checkpoints : [],
+        ...(isValidEventLocation(preset.spawn) ? { spawn: preset.spawn } : {}),
+        ...(isValidEventLocation(preset.pos1) ? { pos1: preset.pos1 } : {}),
+        ...(isValidEventLocation(preset.pos2) ? { pos2: preset.pos2 } : {}),
+        checkpoints: Array.isArray(preset.checkpoints)
+          ? preset.checkpoints.filter(isValidEventLocation).slice(0, maxCheckpointsPerPreset)
+          : [],
         zoneRadius: isNumber(preset.zoneRadius) ? Math.max(2, Math.floor(preset.zoneRadius)) : 8,
       });
     }
@@ -124,19 +146,38 @@ export function setArenaPoint(
   slot: 'spawn' | 'pos1' | 'pos2' | 'checkpoint',
   location: EventLocation,
 ): PhysicalArenaPreset {
+  if (!isValidEventLocation(location)) {
+    throw new Error('Invalid arena location coordinates.');
+  }
   const preset = getOrCreatePreset(type);
+  if (slot !== 'spawn' && isDefined(preset.spawn) && preset.spawn.dimensionId !== location.dimensionId) {
+    throw new Error(`Arena ${slot} must be in the same dimension as spawn (${preset.spawn.dimensionId}).`);
+  }
+  if (slot === 'checkpoint' && preset.checkpoints.length >= maxCheckpointsPerPreset) {
+    throw new Error(`Maximum of ${maxCheckpointsPerPreset} checkpoints reached for ${type}.`);
+  }
   const rounded: EventLocation = {
     dimensionId: location.dimensionId,
     x: Math.floor(location.x) + 0.5,
     y: Math.floor(location.y),
     z: Math.floor(location.z) + 0.5,
   };
+  const previousSlotValue = slot === 'checkpoint' ? undefined : preset[slot];
   if (slot === 'checkpoint') {
     preset.checkpoints.push(rounded);
   } else {
     preset[slot] = rounded;
   }
-  savePhysicalEvents();
+  if (!savePhysicalEvents()) {
+    if (slot === 'checkpoint') {
+      preset.checkpoints.pop();
+    } else if (isDefined(previousSlotValue)) {
+      preset[slot] = previousSlotValue;
+    } else {
+      delete preset[slot];
+    }
+    throw new Error('Failed to save arena preset to storage.');
+  }
   return preset;
 }
 
@@ -144,14 +185,20 @@ export function setArenaPoint(
  * Clears saved checkpoints for a parkour or checkpoint course.
  *
  * @param type Physical game type.
+ * @returns True if checkpoints were cleared and persisted.
  */
-export function clearArenaCheckpoints(type: PhysicalGameType): void {
+export function clearArenaCheckpoints(type: PhysicalGameType): boolean {
   const preset = presets.get(type);
   if (!isDefined(preset)) {
-    return;
+    return true;
   }
+  const previous = [...preset.checkpoints];
   preset.checkpoints = [];
-  savePhysicalEvents();
+  if (!savePhysicalEvents()) {
+    preset.checkpoints = previous;
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -205,11 +252,16 @@ export function joinPhysicalEvent(playerId: string, playerName: string): { ok: b
   if (!isDefined(activeEvent)) {
     return { ok: false, error: 'No physical event is currently active.' };
   }
+  if (activeEvent.eliminated.has(playerId)) {
+    return { ok: false, error: 'You have already been eliminated from this event.' };
+  }
+  if (activeEvent.participants.has(playerId)) {
+    return { ok: false, error: 'You have already joined this event.' };
+  }
   activeEvent.participants.add(playerId);
   activeEvent.participantNames.set(playerId, playerName);
-  if (!activeEvent.scores.has(playerId)) {
-    activeEvent.scores.set(playerId, 0);
-  }
+  activeEvent.scores.set(playerId, 0);
+  activeEvent.checkpointProgress.set(playerId, 0);
   return { ok: true };
 }
 
@@ -225,6 +277,8 @@ export function leavePhysicalEvent(playerId: string): void {
   activeEvent.participants.delete(playerId);
   activeEvent.participantNames.delete(playerId);
   activeEvent.eliminated.delete(playerId);
+  activeEvent.scores.delete(playerId);
+  activeEvent.checkpointProgress.delete(playerId);
   if (activeEvent.hotPotatoHolderId === playerId) {
     activeEvent.hotPotatoHolderId = undefined;
   }
@@ -240,7 +294,13 @@ export function eliminateEventParticipant(playerId: string): number {
   if (!isDefined(activeEvent)) {
     return 0;
   }
+  if (!activeEvent.participants.has(playerId)) {
+    return [...activeEvent.participants].filter((id) => !activeEvent!.eliminated.has(id)).length;
+  }
   activeEvent.eliminated.add(playerId);
+  if (activeEvent.hotPotatoHolderId === playerId) {
+    activeEvent.hotPotatoHolderId = undefined;
+  }
   return [...activeEvent.participants].filter((id) => !activeEvent!.eliminated.has(id)).length;
 }
 
@@ -252,10 +312,10 @@ export function eliminateEventParticipant(playerId: string): number {
  * @returns Updated score for the participant.
  */
 export function addEventScore(playerId: string, delta: number): number {
-  if (!isDefined(activeEvent) || !Number.isFinite(delta)) {
+  if (!isDefined(activeEvent) || !activeEvent.participants.has(playerId) || !Number.isFinite(delta)) {
     return 0;
   }
-  const next = (activeEvent.scores.get(playerId) ?? 0) + delta;
+  const next = Math.max(0, (activeEvent.scores.get(playerId) ?? 0) + delta);
   activeEvent.scores.set(playerId, next);
   return next;
 }
@@ -284,5 +344,10 @@ export function stopPhysicalEvent():
       eliminated: ended.eliminated.has(playerId),
     }))
     .sort((a, b) => Number(a.eliminated) - Number(b.eliminated) || b.score - a.score);
+
+  const winner = standings[0];
+  if (isDefined(winner) && !winner.eliminated) {
+    recordGameResult(ended.type, winner.playerId, winner.playerName, 'win', Math.max(10, winner.score));
+  }
   return { type: ended.type, standings };
 }

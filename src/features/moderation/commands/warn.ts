@@ -5,7 +5,7 @@ import { soundError } from '@core/utils/constants.js';
 import { playSound, playSoundFromConfig, resolveTarget } from '@core/utils/index.js';
 import { sendMessage } from '@core/utils/messaging.js';
 import { getPunishmentLogs } from '@features/anticheat/logManager.js';
-import { evaluateWarnEscalation } from '@features/moderation/escalation.js';
+import { evaluateWarnEscalation, incrementPlayerWarningCount } from '@features/moderation/escalation.js';
 import { validateModerationTarget } from '@features/moderation/punishmentManager.js';
 import { setActionBarOverride } from '@features/sidebar/manager.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
@@ -50,12 +50,13 @@ export function warnPlayer(executor: CommandExecutor, target: mc.Player | undefi
   }
 
   const adminName = executor instanceof mc.Player ? executor.name : 'Console';
+  const legacyPriorCount = getPlayerWarningCount(target.name);
   const logService = serviceLocator.getService<AnticheatLogsService>('anticheat.logs');
   if (logService) {
     logService.addPunishmentLog(target.name, 'warn', cleanReason, adminName, 'N/A');
   }
 
-  const warnCount = Math.max(1, getPlayerWarningCount(target.name));
+  const warnCount = incrementPlayerWarningCount(target.id, legacyPriorCount);
 
   target.sendMessage(
     `§c§lWARNING (#${warnCount})!§r\n§eYou have been warned by §f${adminName}§e.\n§7Reason: §f${cleanReason}`,

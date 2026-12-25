@@ -38,6 +38,7 @@ interface UnjailArgs {
  * @param targetPlayer Online target player to jail.
  * @param duration Optional duration string (e.g. `10m`, `1h`). Undefined means permanent.
  * @param reason Reason recorded for the jail sentence.
+ * @param muted Optional override to mute the inmate while jailed.
  */
 export function jailPlayer(
   executor: CommandExecutor,
@@ -164,7 +165,7 @@ const setJailCommand: CustomCommand = {
 
 const jailCommand: CustomCommand = {
   name: 'jail',
-  description: 'Jails a player inside the configured jail cell for an optional duration.',
+  description: 'Jails a player inside the configured jail cell. Usage: /exe:jail <target> [duration] [reason] [muted].',
   category: 'Moderation',
   permissionNode: 'cmd.jail.mod',
   allowConsole: true,

@@ -14,6 +14,7 @@ import { hasPermission, invalidatePlayerPermissionCache } from '@core/permission
 import { serviceLocator } from '@core/services/serviceLocator.js';
 import { calculateTaxWithPolicy, formatCurrency } from '@core/utils/economy.js';
 import { debugLog, errorLog, infoLog } from '@core/utils/logger.js';
+import { recordTreasuryTax } from '@features/economy/treasury/manager.js';
 import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
 import { EntityComponentTypes } from '@minecraft/server';
@@ -903,6 +904,10 @@ export function transfer(
       infoLog(
         `[Economy] Transfer: ${sourceData.name} -> ${targetData.name} ($${amount}). New Bals: ${newSourceBal} / ${newTargetBal}`,
       );
+    }
+
+    if (tax > 0 && economyConfig.treasury?.enabled === true) {
+      recordTreasuryTax(tax, 'transfer');
     }
 
     const taxMsg = tax > 0 ? ` (Tax: ${formatCurrency(tax)}, Received: ${formatCurrency(netAmount)})` : '';

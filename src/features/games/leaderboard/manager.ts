@@ -1,5 +1,5 @@
 import { StorageManager } from '@core/data/storageManager.js';
-import { isDefined, isNumber } from '@lib/guards.js';
+import { isDefined, isNonEmptyString, isNumber } from '@lib/guards.js';
 
 const storage = new StorageManager('exe:gameLeaderboard');
 
@@ -31,7 +31,14 @@ export function loadGameLeaderboard(): void {
     }
     const map = new Map<string, GameStatEntry>();
     for (const [playerId, entry] of Object.entries(players)) {
-      if (isDefined(entry) && typeof entry === 'object' && isNumber(entry.points)) {
+      if (
+        isDefined(entry) &&
+        typeof entry === 'object' &&
+        isNonEmptyString(entry.playerName) &&
+        isNumber(entry.points) &&
+        isNumber(entry.wins) &&
+        isNumber(entry.losses)
+      ) {
         map.set(playerId, entry);
       }
     }
@@ -68,6 +75,9 @@ export function recordGameResult(
   outcome: 'win' | 'loss' | 'draw',
   pointsDelta = 0,
 ): void {
+  if (!Number.isFinite(pointsDelta)) {
+    return;
+  }
   const key = game.trim().toLowerCase();
   const gameMap = byGame.get(key) ?? new Map<string, GameStatEntry>();
   const existing = gameMap.get(playerId) ?? { playerId, playerName, wins: 0, losses: 0, points: 0 };

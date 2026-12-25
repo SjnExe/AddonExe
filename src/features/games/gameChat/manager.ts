@@ -86,7 +86,10 @@ export function handleGameChatInput(player: import('@minecraft/server').Player, 
   return true;
 }
 
+/** Clears GameChat membership, talking mode, and interceptor callbacks for unit tests. */
 export function _clearGameChatForTest(): void {
   gameChatMembers.clear();
   gameChatTalkingMode.clear();
+  activeChannelGameHandler = undefined;
+  activeNumberGuessHandler = undefined;
 }

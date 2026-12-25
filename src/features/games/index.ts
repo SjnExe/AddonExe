@@ -1,5 +1,6 @@
+import { getGamesConfig } from '@core/config/configurations.js';
 import { registerPlayerLeaveHandler } from '@core/events/playerLeave.js';
-import { clearBlackjackSession } from '@features/games/blackjack/manager.js';
+import { forfeitBlackjackSession } from '@features/games/blackjack/manager.js';
 import { handleChannelGameMessage } from '@features/games/channelGames/manager.js';
 import { initializeCodebreaker } from '@features/games/codebreaker/manager.js';
 import { initializeCoinFlip } from '@features/games/coinflip/manager.js';
@@ -43,12 +44,14 @@ export async function initialize(_isMigration: boolean): Promise<void> {
   initializeWordleMultiplayer();
   loadGameLeaderboard();
   loadPhysicalEvents();
-  registerChannelGameChatInterceptor((player, text) => handleChannelGameMessage(player.id, player.name, text));
+  registerChannelGameChatInterceptor((player, text) =>
+    getGamesConfig().enabled ? handleChannelGameMessage(player.id, player.name, text) : false,
+  );
 
   registerPlayerLeaveHandler((playerId) => {
     leaveGameChatChannel(playerId);
     clearPlayerWordleConfirmation(playerId);
-    clearBlackjackSession(playerId);
+    forfeitBlackjackSession(playerId);
     leavePhysicalEvent(playerId);
   });
 }

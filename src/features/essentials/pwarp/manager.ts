@@ -52,7 +52,7 @@ function normalizeKey(name: string): string {
  * @param config Partial config overrides.
  */
 export function setPlayerWarpConfig(config: Partial<PlayerWarpConfig>): void {
-  activeConfig = { ...defaultPlayerWarpConfig, ...config };
+  activeConfig = { ...activeConfig, ...config };
 }
 
 /**
@@ -180,7 +180,10 @@ export function createPlayerWarp(input: {
   };
 
   warps.set(key, warp);
-  savePlayerWarps();
+  if (!savePlayerWarps()) {
+    warps.delete(key);
+    return { ok: false, error: 'Failed to save player warp.' };
+  }
   return { ok: true, warp };
 }
 
@@ -193,6 +196,9 @@ export function createPlayerWarp(input: {
  * @returns Result object indicating success or error message.
  */
 export function deletePlayerWarp(name: string, requesterId: string, force = false): { ok: boolean; error?: string } {
+  if (!activeConfig.enabled) {
+    return { ok: false, error: 'Player warps are currently disabled.' };
+  }
   const key = normalizeKey(name);
   const existing = warps.get(key);
   if (!isDefined(existing)) {
@@ -202,7 +208,10 @@ export function deletePlayerWarp(name: string, requesterId: string, force = fals
     return { ok: false, error: 'You do not own this warp.' };
   }
   warps.delete(key);
-  savePlayerWarps();
+  if (!savePlayerWarps()) {
+    warps.set(key, existing);
+    return { ok: false, error: 'Failed to persist warp deletion.' };
+  }
   return { ok: true };
 }
 
@@ -219,6 +228,12 @@ export function ratePlayerWarp(
   raterId: string,
   stars: number,
 ): { ok: boolean; error?: string; average?: number } {
+  if (!activeConfig.enabled) {
+    return { ok: false, error: 'Player warps are currently disabled.' };
+  }
+  if (!Number.isFinite(stars)) {
+    return { ok: false, error: 'Rating must be a number from 1 to 5.' };
+  }
   const warp = warps.get(normalizeKey(name));
   if (!isDefined(warp)) {
     return { ok: false, error: `Warp "${name}" not found.` };
@@ -227,8 +242,17 @@ export function ratePlayerWarp(
     return { ok: false, error: 'You cannot rate your own warp.' };
   }
   const clamped = Math.max(1, Math.min(5, Math.floor(stars)));
+  const hadPrevious = Object.prototype.hasOwnProperty.call(warp.ratings, raterId);
+  const previous = warp.ratings[raterId];
   warp.ratings[raterId] = clamped;
-  savePlayerWarps();
+  if (!savePlayerWarps()) {
+    if (hadPrevious && isNumber(previous)) {
+      warp.ratings[raterId] = previous;
+    } else {
+      delete warp.ratings[raterId];
+    }
+    return { ok: false, error: 'Failed to save warp rating.' };
+  }
   return { ok: true, average: getWarpAverageRating(warp) };
 }
 
@@ -238,6 +262,9 @@ export function ratePlayerWarp(
  * @param name Warp name to increment visits for.
  */
 export function recordWarpVisit(name: string): void {
+  if (!activeConfig.enabled) {
+    return;
+  }
   const warp = warps.get(normalizeKey(name));
   if (!isDefined(warp)) {
     return;

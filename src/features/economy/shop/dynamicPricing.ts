@@ -69,9 +69,12 @@ export function getDynamicMultiplier(
   if (!isDefined(state)) {
     return 1;
   }
-  const decayed = applyMultiplierDecay(state.multiplier, now - state.updatedAt, config.decayPerHour);
+  const elapsedMs = now > state.updatedAt ? now - state.updatedAt : 0;
+  const decayed = applyMultiplierDecay(state.multiplier, elapsedMs, config.decayPerHour);
   state.multiplier = decayed;
-  state.updatedAt = now;
+  if (now > state.updatedAt) {
+    state.updatedAt = now;
+  }
   return Math.round(decayed * 1000) / 1000;
 }
 

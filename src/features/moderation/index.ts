@@ -5,6 +5,7 @@ import { serviceLocator } from '@core/services/serviceLocator.js';
 import { initializeItemBlacklist } from '@features/moderation/blacklist/manager.js';
 import { getAvailableDates, getChatLogs, initializeChatLogger } from '@features/moderation/chatLog.js';
 import { setStaffChatState } from '@features/moderation/commands/staffchat.js';
+import { flushWarnCounts, loadWarnCounts } from '@features/moderation/escalation.js';
 import { cleanupJailManager, initializeJailManager, loadJailState } from '@features/moderation/jailManager.js';
 import { loadMaintenanceState } from '@features/moderation/maintenanceManager.js';
 import { initializePunishmentManager, loadPunishments } from '@features/moderation/punishmentManager.js';
@@ -17,6 +18,7 @@ export async function initialize() {
   loadMaintenanceState();
   loadJailState();
   initializeJailManager();
+  loadWarnCounts();
   loadPunishments();
   initializePunishmentManager();
   loadReports();
@@ -50,5 +52,6 @@ export async function initialize() {
 
 /** Releases moderation subsystem intervals during addon shutdown. */
 export function cleanup(): void {
+  flushWarnCounts();
   cleanupJailManager();
 }

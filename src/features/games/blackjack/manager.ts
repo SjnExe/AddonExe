@@ -96,12 +96,29 @@ export function createShuffledDeck(rng: () => number = Math.random): PlayingCard
 }
 
 /**
- * Clears a player's active blackjack session (used on disconnect or tests).
+ * Clears a player's active blackjack session (used in tests).
  *
  * @param playerId Player ID to clear.
+ * @returns The removed session if one was active.
  */
-export function clearBlackjackSession(playerId: string): void {
+export function clearBlackjackSession(playerId: string): BlackjackSession | undefined {
+  const existing = activeSessions.get(playerId);
   activeSessions.delete(playerId);
+  return existing;
+}
+
+/**
+ * Forfeits a dealt active blackjack hand on disconnect so players cannot cancel unfavorable deals.
+ *
+ * @param playerId Player ID that disconnected.
+ */
+export function forfeitBlackjackSession(playerId: string): void {
+  const existing = activeSessions.get(playerId);
+  if (!isDefined(existing)) {
+    return;
+  }
+  activeSessions.delete(playerId);
+  recordGameResult('blackjack', existing.playerId, existing.playerName, 'loss', 0);
 }
 
 /**
@@ -125,6 +142,14 @@ export interface BlackjackResult {
 function settleRound(session: BlackjackSession): BlackjackResult {
   activeSessions.delete(session.playerId);
   const playerVal = calculateHandValue(session.playerHand);
+
+  if (playerVal > 21) {
+    const dealerVal = calculateHandValue(session.dealerHand);
+    const handsLine = `§7Your hand: ${formatHand(session.playerHand)} (§f${playerVal}§7) | Dealer: ${formatHand(session.dealerHand)} (§f${dealerVal}§7)`;
+    recordGameResult('blackjack', session.playerId, session.playerName, 'loss', 0);
+    return { ok: true, finished: true, payout: 0, message: `§cBust! ${handsLine}` };
+  }
+
   while (calculateHandValue(session.dealerHand) < 17 && session.deck.length > 0) {
     session.dealerHand.push(session.deck.pop()!);
   }
@@ -132,10 +157,6 @@ function settleRound(session: BlackjackSession): BlackjackResult {
 
   const handsLine = `§7Your hand: ${formatHand(session.playerHand)} (§f${playerVal}§7) | Dealer: ${formatHand(session.dealerHand)} (§f${dealerVal}§7)`;
 
-  if (playerVal > 21) {
-    recordGameResult('blackjack', session.playerId, session.playerName, 'loss', 0);
-    return { ok: true, finished: true, payout: 0, message: `§cBust! ${handsLine}` };
-  }
   if (dealerVal > 21 || playerVal > dealerVal) {
     recordGameResult('blackjack', session.playerId, session.playerName, 'win', 10);
     return { ok: true, finished: true, payout: session.bet * 2, message: `§aYou win! ${handsLine}` };
@@ -167,12 +188,16 @@ export function startBlackjack(
     return { ok: false, finished: false, message: '§cYou already have an active Blackjack hand.' };
   }
   const deck = deckOverride ? [...deckOverride] : createShuffledDeck();
+  if (deck.length < 4) {
+    return { ok: false, finished: false, message: '§cDeck does not contain enough cards to start a round.' };
+  }
+  const safeBet = Number.isFinite(bet) ? Math.max(0, Math.floor(bet)) : 0;
   const playerHand = [deck.pop()!, deck.pop()!];
   const dealerHand = [deck.pop()!, deck.pop()!];
   const session: BlackjackSession = {
     playerId,
     playerName,
-    bet: Math.max(0, Math.floor(bet)),
+    bet: safeBet,
     deck,
     playerHand,
     dealerHand,
@@ -181,9 +206,9 @@ export function startBlackjack(
   activeSessions.set(playerId, session);
 
   const playerVal = calculateHandValue(playerHand);
+  const dealerVal = calculateHandValue(dealerHand);
   if (playerVal === 21) {
     activeSessions.delete(playerId);
-    const dealerVal = calculateHandValue(dealerHand);
     if (dealerVal === 21) {
       recordGameResult('blackjack', playerId, playerName, 'draw', 2);
       return {
@@ -199,6 +224,16 @@ export function startBlackjack(
       finished: true,
       payout: Math.floor(session.bet * 2.5),
       message: `§aBLACKJACK! ${formatHand(playerHand)} (§f21§a) | Dealer: ${formatHand(dealerHand)} (§f${dealerVal}§a)`,
+    };
+  }
+  if (dealerVal === 21) {
+    activeSessions.delete(playerId);
+    recordGameResult('blackjack', playerId, playerName, 'loss', 0);
+    return {
+      ok: true,
+      finished: true,
+      payout: 0,
+      message: `§cDealer Blackjack! ${formatHand(playerHand)} (§f${playerVal}§c) | Dealer: ${formatHand(dealerHand)} (§f21§c)`,
     };
   }
 

@@ -225,6 +225,16 @@ export const essentialsConfig = {
     playerWarningReceived: { enabled: true, soundId: 'note.bass', volume: 1, pitch: 0.8 },
     commandError: { enabled: true, soundId: 'mob.villager.no', volume: 1, pitch: 0.9 },
   },
+  pwarp: {
+    enabled: false,
+    maxWarpsPerPlayer: 3,
+    maxVisitFee: 10_000,
+  },
+  mobStacking: {
+    enabled: false,
+    maxStackSize: 16,
+    mergeRadius: 6,
+  },
 };
 
 export default essentialsConfig;

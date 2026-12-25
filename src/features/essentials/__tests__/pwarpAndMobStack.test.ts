@@ -108,5 +108,7 @@ describe('Mob Stacking Helpers', () => {
     expect(applyMobStackTag(entity, 5)).toBeTrue();
     expect(tags).toEqual(['exe_stack:5']);
     expect(entity.nameTag).toBe('§e5x §fzombie');
+    expect(applyMobStackTag(entity, Number.NaN)).toBeFalse();
+    expect(applyMobStackTag(entity, 2.5)).toBeFalse();
   });
 });

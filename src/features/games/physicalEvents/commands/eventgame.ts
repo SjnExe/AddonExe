@@ -1,4 +1,5 @@
 import { CommandExecutor, CustomCommand } from '@commands/commandManager.js';
+import { getGamesConfig } from '@core/config/configurations.js';
 import { sendMessage } from '@core/utils/messaging.js';
 import {
   clearArenaCheckpoints,
@@ -6,13 +7,19 @@ import {
   getArenaPreset,
   isPhysicalGameType,
   joinPhysicalEvent,
+  leavePhysicalEvent,
   physicalGameTypes,
   setArenaPoint,
   startPhysicalEvent,
   stopPhysicalEvent,
 } from '@features/games/physicalEvents/manager.js';
-import { isDefined } from '@lib/guards.js';
+import { isDefined, isNonEmptyString } from '@lib/guards.js';
 import * as mc from '@minecraft/server';
+
+function arePhysicalEventsEnabled(): boolean {
+  const cfg = getGamesConfig();
+  return cfg.enabled && cfg.physicalEvents?.enabled === true;
+}
 
 interface EventGameArgs {
   action?: string;
@@ -38,6 +45,27 @@ const eventGameCommand: CustomCommand = {
     const action = (args.action ?? 'status').trim().toLowerCase();
     const gameType = (args.gameType ?? '').trim().toLowerCase();
 
+    if (action === 'stop') {
+      const summary = stopPhysicalEvent();
+      if (!isDefined(summary)) {
+        sendMessage('§eNo physical event is currently running.', executor);
+        return;
+      }
+      const top = summary.standings
+        .slice(0, 3)
+        .map((s, idx) => `#${idx + 1} ${s.playerName} (${s.score}${s.eliminated ? ', out' : ''})`)
+        .join(', ');
+      mc.world.sendMessage(
+        `§6[Event] §f${summary.type} §eended! ${isNonEmptyString(top) ? `Top: ${top}` : 'No participants.'}`,
+      );
+      return;
+    }
+
+    if (!arePhysicalEventsEnabled()) {
+      sendMessage('§cPhysical event games are currently disabled.', executor);
+      return;
+    }
+
     if (action === 'list') {
       sendMessage(`§6[EventGame] §eSupported types: §f${physicalGameTypes.join(', ')}`, executor);
       return;
@@ -50,25 +78,33 @@ const eventGameCommand: CustomCommand = {
       }
       const slot = (args.slot ?? 'spawn').trim().toLowerCase();
       if (slot === 'clearcheckpoints') {
-        clearArenaCheckpoints(gameType);
-        sendMessage(`§aCleared checkpoints for §f${gameType}§a.`, executor);
+        const cleared = clearArenaCheckpoints(gameType);
+        sendMessage(
+          cleared ? `§aCleared checkpoints for §f${gameType}§a.` : `§cFailed to persist checkpoint clear.`,
+          executor,
+        );
         return;
       }
       if (slot !== 'spawn' && slot !== 'pos1' && slot !== 'pos2' && slot !== 'checkpoint') {
         sendMessage('§cSlot must be one of: spawn, pos1, pos2, checkpoint, clearcheckpoints', executor);
         return;
       }
-      const preset = setArenaPoint(gameType, slot, {
-        dimensionId: executor.dimension.id,
-        x: executor.location.x,
-        y: executor.location.y,
-        z: executor.location.z,
-      });
-      const extra = slot === 'checkpoint' ? ` (total: ${preset.checkpoints.length})` : '';
-      sendMessage(
-        `§aSaved §f${slot}§a for §e${gameType}§a at (${Math.floor(executor.location.x)}, ${Math.floor(executor.location.y)}, ${Math.floor(executor.location.z)})${extra}.`,
-        executor,
-      );
+      try {
+        const preset = setArenaPoint(gameType, slot, {
+          dimensionId: executor.dimension.id,
+          x: executor.location.x,
+          y: executor.location.y,
+          z: executor.location.z,
+        });
+        const saved = slot === 'checkpoint' ? preset.checkpoints[preset.checkpoints.length - 1]! : preset[slot]!;
+        const extra = slot === 'checkpoint' ? ` (total: ${preset.checkpoints.length})` : '';
+        sendMessage(
+          `§aSaved §f${slot}§a for §e${gameType}§a at (${saved.x}, ${saved.y}, ${saved.z})${extra}.`,
+          executor,
+        );
+      } catch (error: unknown) {
+        sendMessage(`§c${error instanceof Error ? error.message : String(error)}`, executor);
+      }
       return;
     }
 
@@ -83,20 +119,6 @@ const eventGameCommand: CustomCommand = {
         return;
       }
       mc.world.sendMessage(`§6[Event] §e${executor.name} started §f${gameType}§e! Type §a/eventjoin §eto enter.`);
-      return;
-    }
-
-    if (action === 'stop') {
-      const summary = stopPhysicalEvent();
-      if (!isDefined(summary)) {
-        sendMessage('§eNo physical event is currently running.', executor);
-        return;
-      }
-      const top = summary.standings
-        .slice(0, 3)
-        .map((s, idx) => `#${idx + 1} ${s.playerName} (${s.score})`)
-        .join(', ');
-      mc.world.sendMessage(`§6[Event] §f${summary.type} §eended! ${top ? `Top: ${top}` : 'No participants.'}`);
       return;
     }
 
@@ -123,6 +145,10 @@ const eventJoinCommand: CustomCommand = {
     if (!(executor instanceof mc.Player) || !executor.isValid) {
       return;
     }
+    if (!arePhysicalEventsEnabled()) {
+      sendMessage('§cPhysical event games are currently disabled.', executor);
+      return;
+    }
     const active = getActivePhysicalEvent();
     if (!isDefined(active)) {
       sendMessage('§cNo physical event is currently active.', executor);
@@ -139,7 +165,8 @@ const eventJoinCommand: CustomCommand = {
         const dim = mc.world.getDimension(preset.spawn.dimensionId);
         executor.teleport({ x: preset.spawn.x, y: preset.spawn.y, z: preset.spawn.z }, { dimension: dim });
       } catch (error: unknown) {
-        sendMessage(`§eJoined event, but teleport failed: ${String(error)}`, executor);
+        leavePhysicalEvent(executor.id);
+        sendMessage(`§cCould not teleport to event arena: ${String(error)}`, executor);
         return;
       }
     }
@@ -147,5 +174,26 @@ const eventJoinCommand: CustomCommand = {
   },
 };
 
-const eventGameCommands: CustomCommand[] = [eventGameCommand, eventJoinCommand];
+const eventLeaveCommand: CustomCommand = {
+  name: 'eventleave',
+  description: 'Leaves the currently active physical server event.',
+  category: 'Games',
+  permissionNode: 'cmd.eventjoin.member',
+  allowConsole: false,
+  parameters: [],
+  execute: (executor: CommandExecutor) => {
+    if (!(executor instanceof mc.Player) || !executor.isValid) {
+      return;
+    }
+    const active = getActivePhysicalEvent();
+    if (!isDefined(active) || !active.participants.has(executor.id)) {
+      sendMessage('§cYou are not currently in a physical event.', executor);
+      return;
+    }
+    leavePhysicalEvent(executor.id);
+    sendMessage(`§aYou left §f${active.type}§a.`, executor);
+  },
+};
+
+const eventGameCommands: CustomCommand[] = [eventGameCommand, eventJoinCommand, eventLeaveCommand];
 export default eventGameCommands;

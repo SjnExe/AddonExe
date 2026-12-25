@@ -346,7 +346,7 @@ export function recordTrashedItem(
   amount: number,
   undoSeconds: number,
 ): void {
-  if (undoSeconds <= 0) {
+  if (!Number.isFinite(undoSeconds) || undoSeconds <= 0) {
     return;
   }
   const now = Date.now();
@@ -390,7 +390,14 @@ export function restoreLastTrashedItem(player: mc.Player): { success: boolean; m
     return { success: false, message: '§cCould not access your inventory.' };
   }
 
-  const leftover = container.addItem(entry.item.clone());
+  let leftover: mc.ItemStack | undefined;
+  try {
+    leftover = container.addItem(entry.item.clone());
+  } catch {
+    active.push(entry);
+    trashUndoBuffers.set(player.id, active);
+    return { success: false, message: '§cCould not restore item to your inventory.' };
+  }
   if (isDefined(leftover) && leftover.amount > 0) {
     if (leftover.amount >= entry.amount) {
       active.push(entry);
@@ -422,6 +429,9 @@ export function restoreLastTrashedItem(player: mc.Player): { success: boolean; m
  * @param player Target player.
  */
 export async function showTrashPanel(player: mc.Player): Promise<void> {
+  if (!player.isValid) {
+    return;
+  }
   const invComp = player.getComponent(EntityComponentTypes.Inventory) as mc.EntityInventoryComponent | undefined;
   const container = invComp?.container;
   if (!isDefined(container)) {
@@ -444,9 +454,14 @@ export async function showTrashPanel(player: mc.Player): Promise<void> {
     const latest = activeUndo[activeUndo.length - 1]!;
     const remaining = Math.max(1, Math.ceil((latest.expiresAt - Date.now()) / 1000));
     form.button(`§aUndo: ${latest.displayName} x${latest.amount} (${remaining}s)`, undefined, async () => {
+      if (!player.isValid) {
+        return;
+      }
       const res = restoreLastTrashedItem(player);
       player.sendMessage(res.message);
-      await showTrashPanel(player);
+      if (player.isValid) {
+        await showTrashPanel(player);
+      }
     });
   }
 
@@ -485,13 +500,19 @@ export async function showTrashPanel(player: mc.Player): Promise<void> {
             await showTrashPanel(player);
             return;
           }
+          const currentUndoSeconds = getTrashUndoSeconds();
+          if (currentUndoSeconds !== undoSeconds) {
+            player.sendMessage('§eTrash undo duration changed. Please confirm disposal again.');
+            await showTrashPanel(player);
+            return;
+          }
           const trashSnapshot = currentItem.clone();
           container.setItem(slotIdx, undefined);
-          recordTrashedItem(player.id, trashSnapshot, displayName, trashSnapshot.amount, undoSeconds);
+          recordTrashedItem(player.id, trashSnapshot, displayName, trashSnapshot.amount, currentUndoSeconds);
           playSound(player, 'random.fizz');
-          if (undoSeconds > 0) {
+          if (currentUndoSeconds > 0) {
             player.sendMessage(
-              `§aDisposed of ${displayName} x${item.amount}. Use §e/trash undo§a within ${undoSeconds}s to restore.`,
+              `§aDisposed of ${displayName} x${item.amount}. Use §e/trash undo§a within ${currentUndoSeconds}s to restore.`,
             );
           } else {
             player.sendMessage(`§aDisposed of ${displayName} x${item.amount}.`);
